@@ -72,6 +72,7 @@ describe("nav (AC5) — CI link appears everywhere, marks itself current only on
     ["/ci", "CI"],
     ["/jobs", "Jobs"],
     ["/learnings", "Learnings"],
+    ["/publishing", "Publishing"],
   ])("%s shows the CI link, and marks only %s as current", async (path, current) => {
     const res = await worker.fetch(getRequest(path), makeEnv(), {});
     const html = await res.text();
