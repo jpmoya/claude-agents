@@ -1102,11 +1102,11 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Eight-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights" | "Insights queue"); the current page gets aria-current. */
+/** Seven-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights"); Insights goes to the queue page. The current page gets aria-current. */
 export function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights", "Insights", "insights")} ${link("/insights/queue", "Insights queue", "insights-queue")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights", "insights")}</nav>`;
 }
 
 export const ROOT_VARS_CSS = `  :root {

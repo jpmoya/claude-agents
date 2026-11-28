@@ -222,14 +222,15 @@ describe("GET /insights/queue", () => {
     expect(res.headers.get("Location")).toBe("/login");
   });
 
-  it("renders the empty state before any push, with no-store caching", async () => {
+  it("seeds the queue from the bundled list on first view, with no-store caching", async () => {
     const env = makeEnv();
     const res = await worker.fetch(formPageRequest(), env, {});
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const html = await res.text();
-    expect(html).toContain("No insights are queued yet");
-    expect(html).toMatch(/<nav[\s\S]*aria-current="page">Insights queue<\/a>[\s\S]*<\/nav>/);
+    expect(html).not.toContain("No insights are queued yet");
+    expect(html).toContain("Rank 12");
+    expect(html).toMatch(/<nav[\s\S]*aria-current="page">Insights<\/a>[\s\S]*<\/nav>/);
   });
 
   it("shows each pending insight with Approve and Skip forms that post to decide", async () => {

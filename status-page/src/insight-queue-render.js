@@ -136,7 +136,7 @@ ${QUEUE_CSS}
 </style>
 </head>
 <body>
-${renderNav("insights-queue")}
+${renderNav("insights")}
 <h1>Insights queue</h1>
 ${body}
 </body>
