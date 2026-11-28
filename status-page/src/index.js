@@ -2,8 +2,9 @@
 //
 // Routes: POST /beat, GET /status.json, GET /, GET /pipelines, GET /ci, POST /backlog-priority,
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
-// POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, GET /robots.txt,
-// GET /login, GET /auth/callback, else 404.
+// POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, POST /insights/queue/push,
+// GET /insights/queue, POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written
+// (src/insight-queue.js), GET /robots.txt, GET /login, GET /auth/callback, else 404.
 // X-Robots-Tag: noindex is applied in one place to every response.
 //
 // POST /beat auth is unchanged: a pure-JS constant-time compare (XOR-accumulate, no early
@@ -46,6 +47,21 @@ import {
   normalizeInsightsSnapshot,
   loadInsightsRecord,
 } from "./insights.js";
+import { renderInsightQueuePage } from "./insight-queue-render.js";
+import {
+  INSIGHT_QUEUE_ITEMS_KEY,
+  INSIGHT_QUEUE_STATE_KEY,
+  MAX_INSIGHT_QUEUE_PUSH_BYTES,
+  INSIGHT_ID_RE,
+  normalizeQueuePush,
+  loadQueueItems,
+  loadQueueState,
+  isValidDecision,
+  applyDecision,
+  markWritten,
+  nextApproved,
+  buildQueueView,
+} from "./insight-queue.js";
 import { captureError } from "./capture.js";
 import { KEEPALIVE_SECS, computeThresholds } from "./vocab.js";
 import { setBacklogPriority, isValidKeyList } from "./backlog-priority.js";
@@ -594,6 +610,173 @@ async function handleInsightsPage(env) {
   });
 }
 
+/**
+ * Bearer auth shared by the queue's push/next/written routes: the same TOKEN_MAC/TOKEN_VM
+ * constant-time compare as /learnings/push, with no early return between the two.
+ */
+function isBearerAuthorized(request, env) {
+  const token = extractBearerToken(request);
+  const okMac =
+    isConfiguredSecret(env.TOKEN_MAC) &&
+    constantTimeEqual(token ?? "", env.TOKEN_MAC);
+  const okVm =
+    isConfiguredSecret(env.TOKEN_VM) &&
+    constantTimeEqual(token ?? "", env.TOKEN_VM);
+  return okMac || okVm;
+}
+
+async function readQueueRecords(env) {
+  const [items, state] = await Promise.all([
+    env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY),
+    env.STATUS.get(INSIGHT_QUEUE_STATE_KEY),
+  ]);
+  return { items: loadQueueItems(items), state: loadQueueState(state) };
+}
+
+/** Empty snapshot stands in before the first push, so every route has one shape to work with. */
+const EMPTY_QUEUE_ITEMS = { generated_at: null, insights: [], received_at: null };
+
+/**
+ * POST /insights/queue/push — the Mac's seed push (skills/orchestrate/push-insight-queue.sh). Bearer
+ * auth and rate limiter as /learnings/push. Replaces the item list only; decisions in the state key
+ * are never touched. KV is written only when the item list actually changed.
+ */
+async function handleInsightQueuePush(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+  if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+
+  const rawBody = await request.text();
+  const byteLength = new TextEncoder().encode(rawBody).length;
+  if (byteLength > MAX_INSIGHT_QUEUE_PUSH_BYTES)
+    return noindexResponse(null, { status: 413 });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const snapshot = normalizeQueuePush(parsed);
+  if (!snapshot) return noindexResponse(null, { status: 400 });
+
+  const stored = loadQueueItems(await env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY));
+  if (!stored || JSON.stringify(stored.insights) !== JSON.stringify(snapshot.insights)) {
+    await env.STATUS.put(
+      INSIGHT_QUEUE_ITEMS_KEY,
+      JSON.stringify({ ...snapshot, received_at: new Date().toISOString() }),
+    );
+  }
+  return noindexResponse(null, { status: 204 });
+}
+
+/** GET /insights/queue — the grouped queue. `no-store`, like the other human pages. */
+async function handleInsightQueuePage(env) {
+  const { items, state } = await readQueueRecords(env);
+  const snapshot = items ?? EMPTY_QUEUE_ITEMS;
+  const view = buildQueueView(snapshot, state);
+  return noindexResponse(
+    renderInsightQueuePage(view, { totalItems: snapshot.insights.length }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+}
+
+/**
+ * POST /insights/queue/decide — session-gated plain form (id, action, direction), the same pattern
+ * as /learnings/edit: SameSite=Lax blocks a cross-site POST from carrying the cookie, and the
+ * response is a 303 back to the page. 400 for a malformed body, 404 for an unknown id, 409 for a
+ * transition the state doesn't allow.
+ */
+async function handleInsightQueueDecide(request, env, email) {
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const field = (name) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value : undefined;
+  };
+  const decision = {
+    id: field("id"),
+    action: field("action"),
+    direction: field("direction"),
+  };
+  if (!isValidDecision(decision)) return noindexResponse(null, { status: 400 });
+
+  const { items, state } = await readQueueRecords(env);
+  const result = applyDecision(
+    items ?? EMPTY_QUEUE_ITEMS,
+    state,
+    decision,
+    email,
+    new Date().toISOString(),
+  );
+  if (result.error) return noindexResponse(null, { status: result.error });
+  if (JSON.stringify(result.state) !== JSON.stringify(state)) {
+    await env.STATUS.put(INSIGHT_QUEUE_STATE_KEY, JSON.stringify(result.state));
+  }
+  return redirectTo("/insights/queue", 303);
+}
+
+/**
+ * GET /insights/queue/next — bearer auth, for blog-writer. 200 with the first approved item in
+ * order as JSON, or 204 when nothing is approved (blog-writer then stops with "no approved
+ * insights"). `no-store`: the same item is returned until it is marked written.
+ */
+async function handleInsightQueueNext(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+  if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+
+  const { items, state } = await readQueueRecords(env);
+  const next = nextApproved(items ?? EMPTY_QUEUE_ITEMS, state);
+  if (!next) return noindexResponse(null, { status: 204 });
+  return noindexResponse(JSON.stringify(next), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/**
+ * POST /insights/queue/written — bearer auth, JSON body { id }. Marks an approved item written so
+ * it leaves the queue. Idempotent for an item already written. 400 for a malformed body, 404 for an
+ * unknown id, 409 for an item that was never approved.
+ */
+async function handleInsightQueueWritten(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+  if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(await request.text());
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const id = parsed && typeof parsed === "object" ? parsed.id : undefined;
+  if (typeof id !== "string" || !INSIGHT_ID_RE.test(id))
+    return noindexResponse(null, { status: 400 });
+
+  const { items, state } = await readQueueRecords(env);
+  const result = markWritten(items ?? EMPTY_QUEUE_ITEMS, state, id, new Date().toISOString());
+  if (result.error) return noindexResponse(null, { status: result.error });
+  if (JSON.stringify(result.state) !== JSON.stringify(state)) {
+    await env.STATUS.put(INSIGHT_QUEUE_STATE_KEY, JSON.stringify(result.state));
+  }
+  return noindexResponse(null, { status: 204 });
+}
+
 function handleRobots() {
   return noindexResponse("User-agent: *\nDisallow: /\n", {
     status: 200,
@@ -865,6 +1048,39 @@ export default {
         return noindexResponse(null, { status: 405 });
       if (!(await requireSession(request, env))) return redirectTo("/login");
       return handlePublishingPage(env);
+    }
+
+    if (url.pathname === "/insights/queue/push") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      return handleInsightQueuePush(request, env);
+    }
+
+    if (url.pathname === "/insights/queue/next") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      return handleInsightQueueNext(request, env);
+    }
+
+    if (url.pathname === "/insights/queue/written") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      return handleInsightQueueWritten(request, env);
+    }
+
+    if (url.pathname === "/insights/queue/decide") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      const email = await requireSession(request, env);
+      if (!email) return redirectTo("/login");
+      return handleInsightQueueDecide(request, env, email);
+    }
+
+    if (url.pathname === "/insights/queue") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      if (!(await requireSession(request, env))) return redirectTo("/login");
+      return handleInsightQueuePage(env);
     }
 
     if (url.pathname === "/login") {

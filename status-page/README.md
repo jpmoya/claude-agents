@@ -398,3 +398,23 @@ status, count and time; a per-platform table (LinkedIn, Facebook, Instagram) wit
 cap, last send and state; and the plain-language pipeline documentation. Before the first push it shows an
 empty-state message. Nothing on the page is live: it shows the last snapshot, and its "as of" time says when
 that was built. The push is run by hand (`--dry-run` prints the JSON without any network call; `--push` sends it).
+
+## Insights queue tab
+
+The backlog of insights waiting for blog-writer. `skills/orchestrate/push-insight-queue.sh` reads the ranked
+topics in `benjis-content-engine/docs/research/seed-insights.md` and POSTs them to `POST /insights/queue/push`
+(bearer `TOKEN_MAC`/`TOKEN_VM`, same rate limiter; `--dry-run` prints the JSON with no network call). The push only
+replaces the list of insights, under KV key `insights:queue:items`. Decisions live under a separate key,
+`insights:queue:state`, written only by the decide and written routes, so a re-push never resets them.
+
+`GET /insights/queue` (Google session, `no-store`) shows pending insights with Approve and Skip, approved
+insights in writing order with Move up / Move down, and skipped insights in a collapsed list with Restore.
+Each action is a plain form POST to `POST /insights/queue/decide` (session-gated, SameSite=Lax like
+`/learnings/edit`, 303 back to the page). Body: `id`, `action` (`approve` | `skip` | `restore` | `reorder`), and
+`direction` (`up` | `down`) for reorder. 400 for a malformed body, 404 for an unknown id, 409 for a transition
+the state doesn't allow.
+
+blog-writer reads from the approved queue only. `GET /insights/queue/next` (bearer) returns the first approved
+insight in order as JSON, or 204 when nothing is approved. `POST /insights/queue/written` (bearer, `{"id": ...}`)
+marks it written so it leaves the queue; it is idempotent. The source is `seed-insights.md` for now; the queue
+switches to `content_items` when that table fills (see the Insights tab, #844).
