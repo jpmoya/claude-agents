@@ -2,9 +2,9 @@
 //
 // Routes: POST /beat, GET /status.json, GET /, GET /pipelines, GET /ci, POST /backlog-priority,
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
-// POST /publishing/push, GET /publishing, POST /insights/queue/push, GET /insights/queue,
-// POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written (src/insight-queue.js),
-// GET /robots.txt, GET /login, GET /auth/callback, else 404.
+// POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, POST /insights/queue/push,
+// GET /insights/queue, POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written
+// (src/insight-queue.js), GET /robots.txt, GET /login, GET /auth/callback, else 404.
 // X-Robots-Tag: noindex is applied in one place to every response.
 //
 // POST /beat auth is unchanged: a pure-JS constant-time compare (XOR-accumulate, no early
@@ -33,7 +33,20 @@ import {
   renderJobsPage,
   renderLearnings,
   renderPublishingPage,
+  renderInsightsPage,
 } from "./render.js";
+import {
+  PUBLISHING_KV_KEY,
+  MAX_PUBLISHING_PUSH_BYTES,
+  normalizePublishingSnapshot,
+  loadPublishingRecord,
+} from "./publishing.js";
+import {
+  INSIGHTS_KV_KEY,
+  MAX_INSIGHTS_PUSH_BYTES,
+  normalizeInsightsSnapshot,
+  loadInsightsRecord,
+} from "./insights.js";
 import { renderInsightQueuePage } from "./insight-queue-render.js";
 import {
   INSIGHT_QUEUE_ITEMS_KEY,
@@ -49,12 +62,6 @@ import {
   nextApproved,
   buildQueueView,
 } from "./insight-queue.js";
-import {
-  PUBLISHING_KV_KEY,
-  MAX_PUBLISHING_PUSH_BYTES,
-  normalizePublishingSnapshot,
-  loadPublishingRecord,
-} from "./publishing.js";
 import { captureError } from "./capture.js";
 import { KEEPALIVE_SECS, computeThresholds } from "./vocab.js";
 import { setBacklogPriority, isValidKeyList } from "./backlog-priority.js";
@@ -548,6 +555,62 @@ async function handlePublishingPage(env) {
 }
 
 /**
+ * POST /insights/push — the Mac's one-way snapshot of the content engine's generated insights
+ * (skills/orchestrate/push-insights.sh, read-only from content_items). Same bearer auth and rate
+ * limiter as /publishing/push. The body is validated against src/insights.js (400 on any wrong
+ * shape, 413 over the cap) and replaces the stored snapshot. KV is written only when the item list
+ * actually changed, so an unchanged re-push costs nothing against the shared KV write budget.
+ */
+async function handleInsightsPush(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+
+  const token = extractBearerToken(request);
+  const okMac =
+    isConfiguredSecret(env.TOKEN_MAC) &&
+    constantTimeEqual(token ?? "", env.TOKEN_MAC);
+  const okVm =
+    isConfiguredSecret(env.TOKEN_VM) &&
+    constantTimeEqual(token ?? "", env.TOKEN_VM);
+  if (!okMac && !okVm) return noindexResponse(null, { status: 401 });
+
+  const rawBody = await request.text();
+  const byteLength = new TextEncoder().encode(rawBody).length;
+  if (byteLength > MAX_INSIGHTS_PUSH_BYTES)
+    return noindexResponse(null, { status: 413 });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const snapshot = normalizeInsightsSnapshot(parsed);
+  if (!snapshot) return noindexResponse(null, { status: 400 });
+
+  const stored = loadInsightsRecord(await env.STATUS.get(INSIGHTS_KV_KEY));
+  if (!stored || JSON.stringify(stored.items) !== JSON.stringify(snapshot.items)) {
+    await env.STATUS.put(
+      INSIGHTS_KV_KEY,
+      JSON.stringify({ ...snapshot, received_at: new Date().toISOString() }),
+    );
+  }
+  return noindexResponse(null, { status: 204 });
+}
+
+/** GET /insights — renders the last pushed snapshot, or the empty state. `no-store`, like /publishing. */
+async function handleInsightsPage(env) {
+  const record = loadInsightsRecord(await env.STATUS.get(INSIGHTS_KV_KEY));
+  return noindexResponse(renderInsightsPage(record), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/**
  * Bearer auth shared by the queue's push/next/written routes: the same TOKEN_MAC/TOKEN_VM
  * constant-time compare as /learnings/push, with no early return between the two.
  */
@@ -713,7 +776,6 @@ async function handleInsightQueueWritten(request, env) {
   }
   return noindexResponse(null, { status: 204 });
 }
-
 
 function handleRobots() {
   return noindexResponse("User-agent: *\nDisallow: /\n", {
@@ -966,6 +1028,19 @@ export default {
       if (request.method !== "POST")
         return noindexResponse(null, { status: 405 });
       return handlePublishingPush(request, env);
+    }
+
+    if (url.pathname === "/insights/push") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      return handleInsightsPush(request, env);
+    }
+
+    if (url.pathname === "/insights") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      if (!(await requireSession(request, env))) return redirectTo("/login");
+      return handleInsightsPage(env);
     }
 
     if (url.pathname === "/publishing") {
