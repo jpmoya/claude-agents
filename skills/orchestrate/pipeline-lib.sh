@@ -270,10 +270,11 @@ agents_down_reason() {  # <cause> — the same phrases as build-runs-json.py _AG
     *) echo "Claude is logged out or its sign-in failed" ;;
   esac
 }
-agents_down_action() {  # <cause>
+agents_down_action() {  # <cause> — the Mac signs in with a token file (headless runs cannot read its keychain), the VM with a login
   case "$1" in
     weekly|monthly_spend) echo "Wait for the reset or raise the limit" ;;
-    *) echo "Log in on that host: claude auth login" ;;
+    *) if [ "$(uname -s)" = Darwin ]; then echo "Renew the token on that Mac: run claude setup-token, then save it to ~/.claude/pipeline/oauth-token"
+       else echo "Log in on that host: claude auth login"; fi ;;
   esac
 }
 

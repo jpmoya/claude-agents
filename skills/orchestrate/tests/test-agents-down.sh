@@ -47,7 +47,8 @@ EOT
 #!/bin/bash
 printf '%s\n' "\$*" | tr '\n' ' ' >> "$AD/posts"; echo >> "$AD/posts"
 EOT
-  chmod +x "$AD/bin/claude" "$AD/bin/curl"
+  printf '#!/bin/bash\ncat "%s"\n' "$AD/os" > "$AD/bin/uname"; echo Linux > "$AD/os"   # the VM, whatever machine runs the suite
+  chmod +x "$AD/bin/claude" "$AD/bin/curl" "$AD/bin/uname"
 }
 ad_done() { rm -rf "$AD"; }
 
@@ -337,10 +338,10 @@ test_ad_first_check_on_a_host_never_raises_from_older_logs() {
 
 test_ad_launcher_status_prints_one_line() {
   ad_env; local home; home=$(new_home)
-  local out; out=$(HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/launcher.sh" status 2>/dev/null)
+  local out; out=$(PATH="$AD/bin:$PATH" HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/launcher.sh" status 2>/dev/null)
   assert_not_contains "$out" "AGENTS DOWN" "healthy: no line" || { ad_done; rm -rf "$home"; return 1; }
   ad_seed_down 1764114900 auth
-  out=$(HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/launcher.sh" status 2>/dev/null)
+  out=$(PATH="$AD/bin:$PATH" HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/launcher.sh" status 2>/dev/null)
   rm -rf "$home"
   assert_eq "$(printf '%s\n' "$out" | grep -c 'AGENTS DOWN')" 1 "one line" || { ad_done; return 1; }
   assert_contains "$out" "since 2025-11-25T23:55:00Z" "since" || { ad_done; return 1; }
@@ -350,7 +351,7 @@ test_ad_launcher_status_prints_one_line() {
 
 ad_stall() {  # the payload's goal_stall, through report-status.sh
   local home; home=$(new_home)
-  HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/report-status.sh" --print 2>/dev/null | jq -cS '.goal_stall // []'
+  PATH="$AD/bin:$PATH" HOME="$home" PIPE="$AD/pipe" QUEUE="$AD/pipe/queue" LOGDIR="$AD/log" "$AD_LIB/report-status.sh" --print 2>/dev/null | jq -cS '.goal_stall // []'
   rm -rf "$home"
 }
 
@@ -377,6 +378,28 @@ test_ad_heartbeat_carries_agents_down_first_and_stable_across_ticks() {
   printf 'ok 1764114900\n' > "$AD/pipe/agents-down.state"; rm "$AD/pipe/gh-scope.alert-state"
   assert_eq "$(ad_stall)" '[]' "cleared: nothing published" || { ad_done; return 1; }
   ad_done
+}
+
+# The Mac signs in with a token file (headless runs cannot read its keychain), so `claude auth login` would not fix it.
+test_ad_logged_out_action_names_the_fix_for_each_host() {
+  local mac='Renew the token on that Mac: run claude setup-token, then save it to ~/.claude/pipeline/oauth-token'
+  local vm='Log in on that host: claude auth login'
+  local c os want other home out
+  for c in "Darwin|$mac|claude auth login" "Linux|$vm|setup-token"; do
+    os=${c%%|*}; want=${c#*|}; other=${want#*|}; want=${want%%|*}
+    ad_env; echo "$os" > "$AD/os"
+    ad_exit 1 "$AD_EXPIRED"
+    out="$(grep 'hooks.slack.invalid' "$AD/posts")
+$(ad_sh 'agents_down_line')"
+    assert_eq "$(printf '%s\n' "$out" | grep -cF "$want")" 2 "$os: Slack post and status line name the fix" || { ad_done; return 1; }
+    assert_not_contains "$out" "$other" "$os: never the other host's command" || { ad_done; return 1; }
+    assert_eq "$(ad_stall | jq -r '.[0].hint')" "$want" "$os: banner action" || { ad_done; return 1; }
+    assert_le "${#want}" 140 "$os: fits the page's 140-character field" || { ad_done; return 1; }
+    assert_not_contains "$want" '`' "$os: no character the page rejects" || { ad_done; return 1; }
+    printf 'down 1000 weekly 0\n' > "$AD/pipe/agents-down.state"
+    assert_eq "$(ad_stall | jq -r '.[0].hint')" "Wait for the reset or raise the limit" "$os: limit action is the same" || { ad_done; return 1; }
+    ad_done
+  done
 }
 
 # ------------------------------------------------------------------------------------------ wiring: the real supervisor call sites
@@ -508,6 +531,7 @@ run_test test_ad_slack_post_carries_no_status_output_or_log_text
 run_test test_ad_first_check_on_a_host_never_raises_from_older_logs
 run_test test_ad_launcher_status_prints_one_line
 run_test test_ad_heartbeat_carries_agents_down_first_and_stable_across_ticks
+run_test test_ad_logged_out_action_names_the_fix_for_each_host
 run_test test_ad_wiring_tick_raises_on_a_logged_out_status
 run_test test_ad_wiring_orchestrator_exit
 run_test test_ad_wiring_lead_exit

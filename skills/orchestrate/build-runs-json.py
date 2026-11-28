@@ -1424,6 +1424,7 @@ def _gh_scope_stall():
 
 
 # #837: fixed phrases only, the same as pipeline-lib.sh agents_down_reason / agents_down_action
+_AGENTS_DOWN_MAC_AUTH = "Renew the token on that Mac: run claude setup-token, then save it to ~/.claude/pipeline/oauth-token"
 _AGENTS_DOWN = {
     "auth": ("Claude is logged out or its sign-in failed", "Log in on that host: claude auth login"),
     "weekly": ("Claude weekly usage limit reached", "Wait for the reset or raise the limit"),
@@ -1433,6 +1434,14 @@ _AGENTS_DOWN = {
 
 def _short_host():
     return re.sub(r"[^a-z0-9_.-]", "", socket.gethostname().split(".")[0].lower()) or "this machine"   # lowercase, like the shell alerts' text
+
+
+def _is_mac():
+    """`uname -s` = Darwin, like pipeline-lib.sh agents_down_action."""
+    try:
+        return subprocess.run(["uname", "-s"], capture_output=True, text=True, timeout=5).stdout.strip() == "Darwin"
+    except (OSError, subprocess.SubprocessError):
+        return sys.platform == "darwin"
 
 
 def _agents_down_stall():
@@ -1447,6 +1456,8 @@ def _agents_down_stall():
     except (OSError, ValueError, OverflowError):
         return []
     reason, hint = _AGENTS_DOWN[parts[2]]
+    if parts[2] == "auth" and _is_mac():   # the Mac signs in with a token file: `claude auth login` would not fix it
+        hint = _AGENTS_DOWN_MAC_AUTH
     return [{"kind": "agents_down", "goal": _short_host(), "reason": reason, "hint": hint, "since": since}]
 
 
