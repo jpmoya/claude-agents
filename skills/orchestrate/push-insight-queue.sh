@@ -88,6 +88,7 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 CONFIG="$HOME/.claude/pipeline/config.local.sh"
+# shellcheck source=/dev/null
 [ -f "$CONFIG" ] && . "$CONFIG"
 
 [ -n "${STATUS_PUSH_URL:-}" ] && [ -n "${STATUS_PUSH_TOKEN:-}" ] || exit 0

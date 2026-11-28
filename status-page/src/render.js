@@ -1129,7 +1129,7 @@ export const ROOT_VARS_CSS = `  :root {
   }
   * { box-sizing: border-box; }`;
 
-export const NAV_CSS = `  nav { margin-bottom: 1.5rem; display: flex; gap: 1.25rem; border-bottom: 1px solid var(--border); }
+export const NAV_CSS = `  nav { margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; row-gap: 0.5rem; gap: 1.25rem; border-bottom: 1px solid var(--border); }
   nav a { padding: 0 0 0.6rem; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 0.9rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   nav a:hover { color: var(--text); }
   nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }`;
