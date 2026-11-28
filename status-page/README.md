@@ -378,3 +378,23 @@ fails its character set is dropped. `/status.json` echoes the sanitised list lik
 **Write budget.** `last_run` and `next_run` are left out of the host's change hash (a `*/5` job would
 otherwise change the payload every few minutes and spend the KV write budget); they ride the next push, at
 most one keep-alive (10 minutes) later. A job appearing, vanishing or flipping `ok`/`failed` still pushes.
+
+## Publishing tab
+
+The content engine (`~/dev/benjis-content-engine`) turns a seed idea into a blog post and then into
+social posts. This tab shows where each article sits in that pipeline and how many posts went to each
+platform today against the one-post-per-platform-per-day cap, and it documents how the pipeline works.
+
+The Mac pushes a JSON snapshot, the same one-way shape as `/learnings/push`: `pipeline/publishing_status_push.py`
+(in the content engine repo) reads the per-article state files and POSTs the result to
+`POST /publishing/push`, bearer-auth'd with `TOKEN_MAC`/`TOKEN_VM` and the same rate limiter. It takes the
+URL and token from `STATUS_PUSH_URL` / `STATUS_PUSH_TOKEN` (the variables `push-learnings.sh` uses). The Worker
+validates the body against `src/publishing.js` (400 on a wrong shape, 413 over 64 KB), drops anything outside
+the contract, and stores it whole under KV key `publishing:status` (no new secret or namespace).
+
+`GET /publishing` (same Google-session gate as `/learnings`, `no-store`) renders the stage flow (ideas and
+research, draft, SEO/AEO check, hero image, website publish, Buffer queue, social posts) with each stage's
+status, count and time; a per-platform table (LinkedIn, Facebook, Instagram) with today's sends against the
+cap, last send and state; and the plain-language pipeline documentation. Before the first push it shows an
+empty-state message. Nothing on the page is live: it shows the last snapshot, and its "as of" time says when
+that was built. The push is run by hand (`--dry-run` prints the JSON without any network call; `--push` sends it).

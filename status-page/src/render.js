@@ -1101,11 +1101,11 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Five-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings"); the current page gets aria-current. */
+/** Six-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing"); the current page gets aria-current. */
 function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")}</nav>`;
 }
 
 const ROOT_VARS_CSS = `  :root {
@@ -1613,6 +1613,174 @@ ${renderNav("learnings")}
   deleting a row here only changes what this page shows — the agent still reads its own file, so a lesson
   removed here should also be removed there once it's actually been acted on.</p>
 ${list}
+</body>
+</html>`;
+}
+
+const PUBLISHING_CSS = `${ROOT_VARS_CSS}
+  body { font-family: -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; margin: 0; padding: 1rem; max-width: 72rem; overflow-wrap: anywhere;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  h1 { font-size: 1.3rem; font-weight: 700; margin: 0 0 0.6rem; letter-spacing: -0.01em; }
+  h2 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.75rem; }
+  h3 { font-size: 0.85rem; font-weight: 600; margin: 0.9rem 0 0.35rem; }
+  h3:first-child { margin-top: 0; }
+  a { color: var(--accent); }
+${NAV_CSS}
+  section.group { margin-bottom: 1rem; padding: 1rem; border-radius: 0.75rem;
+    background: var(--surface); border: 1px solid var(--border); }
+  .publishing-lede { font-size: 0.85rem; color: var(--muted); margin: 0 0 1rem; line-height: 1.5; }
+  .publishing-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.4rem; }
+  .publishing-flow .arrow { align-self: center; color: var(--muted); font-size: 1.1rem; }
+  .stage { flex: 1 1 8.5rem; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem;
+    border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bg); padding: 0.6rem 0.7rem; }
+  .stage b { font-size: 0.85rem; font-weight: 600; }
+  .stage-meta { font-size: 0.75rem; color: var(--muted); }
+  .stage-note { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+  .pill { display: inline-block; align-self: flex-start; font-size: 0.7rem; font-weight: 600; padding: 0.12rem 0.45rem; border-radius: 0.375rem;
+    background: var(--gray-soft); color: var(--gray); }
+  .pill[data-status="ok"] { background: var(--green-soft); color: var(--green); }
+  .pill[data-status="waiting"] { background: var(--amber-soft); color: var(--amber); }
+  .pill[data-status="blocked"] { background: var(--red-soft); color: var(--red); }
+  .table-scroll { overflow-x: auto; max-width: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+  th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+  .platform-note { font-size: 0.75rem; color: var(--muted); margin-top: 0.3rem; }
+  .publishing-docs p, .publishing-docs li { font-size: 0.85rem; line-height: 1.55; }
+  .publishing-docs p { margin: 0 0 0.5rem; }
+  .publishing-docs ul { margin: 0 0 0.5rem; padding-left: 1.3rem; }
+  .publishing-docs code { background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; padding: 0.05rem 0.3rem; font-size: 0.82em; }
+  .empty { color: var(--muted); font-size: 0.9rem; margin: 0; line-height: 1.5; }
+  @media (max-width: 640px) {
+    .publishing-flow { flex-direction: column; flex-wrap: nowrap; }
+    .publishing-flow .arrow { align-self: center; transform: rotate(90deg); }
+    .stage { flex: 0 0 auto; width: 100%; }
+    table, thead, tbody, tr, td { display: block; width: 100%; }
+    thead { display: none; }
+    tr { border-bottom: 1px solid var(--border); padding: 0.35rem 0; }
+    td { border-bottom: none; padding: 0.2rem 0.1rem; }
+    td::before { content: attr(data-label); display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  }`;
+
+const PUBLISHING_STAGE_LABELS = {
+  ok: "Done",
+  waiting: "Waiting",
+  blocked: "Blocked",
+  not_tracked: "Not tracked yet",
+};
+
+const PUBLISHING_PLATFORM_LABELS = {
+  ok: "Connected",
+  none: "Nothing sent",
+  skipped: "Skipped",
+  disconnected: "Disconnected",
+};
+
+// Platform state -> the pill colour reused from the stage pills (data-status values).
+const PUBLISHING_PLATFORM_PILL = {
+  ok: "ok",
+  none: "not_tracked",
+  skipped: "waiting",
+  disconnected: "blocked",
+};
+
+function renderPublishingStage(stage) {
+  const count = `${esc(stage.count)} ${stage.count === 1 ? "item" : "items"}`;
+  const when = stage.last_at ? formatCet(stage.last_at) : "no date yet";
+  const note = stage.note ? `<span class="stage-note">${esc(stage.note)}</span>` : "";
+  return `<li class="stage"><b>${esc(stage.name)}</b><span class="pill" data-status="${esc(stage.status)}">${esc(PUBLISHING_STAGE_LABELS[stage.status])}</span><span class="stage-meta">${count} &middot; ${esc(when)}</span>${note}</li>`;
+}
+
+function renderPublishingPlatformRow(platform) {
+  const over =
+    platform.sent_today > platform.daily_cap
+      ? ` <span class="pill" data-status="blocked">over cap</span>`
+      : "";
+  const last = platform.last_send_at ? formatCet(platform.last_send_at) : "never";
+  const note = platform.note ? `<div class="platform-note">${esc(platform.note)}</div>` : "";
+  return `<tr><td data-label="Platform">${esc(platform.channel)}</td><td data-label="Sent today">${esc(platform.sent_today)} of ${esc(platform.daily_cap)}${over}</td><td data-label="Last send">${esc(last)}</td><td data-label="State"><span class="pill" data-status="${esc(PUBLISHING_PLATFORM_PILL[platform.state])}">${esc(PUBLISHING_PLATFORM_LABELS[platform.state])}</span>${note}</td></tr>`;
+}
+
+/** Stage flow (top to bottom on a phone, left to right wider), with an arrow between stages. */
+function renderPublishingFlow(stages) {
+  return `<ol class="publishing-flow">${stages
+    .map((stage, i) => {
+      const arrow = i > 0 ? '<li class="arrow" aria-hidden="true">&rarr;</li>' : "";
+      return `${arrow}${renderPublishingStage(stage)}`;
+    })
+    .join("")}</ol>`;
+}
+
+function renderPublishingPlatforms(platforms) {
+  if (platforms.length === 0) return '<p class="empty">No platforms reported.</p>';
+  return `<div class="table-scroll"><table>
+      <thead><tr><th>Platform</th><th>Sent today</th><th>Last send</th><th>State</th></tr></thead>
+      <tbody>${platforms.map(renderPublishingPlatformRow).join("")}</tbody>
+    </table></div>`;
+}
+
+/** Static, plain-language documentation of the pipeline. Not drawn from the snapshot. */
+function renderPublishingDocs() {
+  return `<section class="group publishing-docs">
+    <h2>How the publishing pipeline works</h2>
+    <p>Each blog post goes from a seed idea to a live article, then to a short run of social posts. Nothing runs on a schedule yet: a run is started by hand.</p>
+    <h3>The stages</h3>
+    <ul>
+      <li><strong>Ideas and research.</strong> JP picks seed rows in the SEO tab of the Google Ads sheet. Each article gets a candidates file in its state folder.</li>
+      <li><strong>Draft.</strong> The blog-writer agent drafts about 600 words from the seed and writes it to a branch. It never publishes.</li>
+      <li><strong>SEO and AEO check.</strong> The blog-publisher agent checks the title, the keyword, and that the direct answer comes first. A script also checks length, banned phrases and word count. Not reported on this page yet.</li>
+      <li><strong>Hero image.</strong> The picker chooses a real photo from the Drive library, never stock, logos or people, and resizes it. One photo can be the hero of at most one post per calendar quarter. No approval step.</li>
+      <li><strong>Website PR and publish.</strong> The blog-publisher commits to a branch, opens a pull request on the website repo, waits for CI, merges, and checks the live URL. Not reported on this page yet.</li>
+      <li><strong>Buffer queue.</strong> The queue script turns each social post into a Buffer payload with UTM-tagged links. It is a dry run unless sent with an explicit flag.</li>
+      <li><strong>Social posts.</strong> Four to six standalone posts per article, one per section. Each quotes a span from the article, and the check rejects any post whose quote does not match.</li>
+    </ul>
+    <h3>Where state lives</h3>
+    <ul>
+      <li>Per article: <code>pipeline/state/&lt;article&gt;/</code> in the content engine repo. Files include <code>candidates.json</code>, <code>drafts.json</code>, <code>hero.jpg</code>, <code>social.json</code>, <code>buffer-dry-run.json</code> (what would be sent) and <code>buffer-sent.json</code> (what Buffer accepted).</li>
+      <li>Hero reuse: <code>pipeline/state/hero_ledger.json</code>.</li>
+      <li>The Buffer queue itself lives in Buffer. Its token is kept in the Mac keychain, never in the repo.</li>
+      <li>This page shows the last snapshot pushed from the Mac, not live state. Its "as of" time is when that snapshot was built.</li>
+    </ul>
+    <h3>The daily cap</h3>
+    <p>At most one post per platform (LinkedIn, Facebook, Instagram) per Toronto calendar day. The queue script skips a post when its platform already has a successful send that day, or an earlier post in the same batch lands on that day. "Sent today" counts successful sends against that cap, and "over cap" means more sends landed that day than the cap allows.</p>
+    <p>"Last send" is the time Buffer gave the post, which for a queued post is its slot in the queue.</p>
+    <h3>What needs JP's approval</h3>
+    <ul>
+      <li><strong>Starting a run.</strong> Today JP asks for it, or a session runs the writer and publisher steps.</li>
+      <li><strong>Sending social posts live.</strong> The queue is a dry run unless sent with the send flag, and publishing immediately needs a second explicit confirmation. Live sending needs JP's go.</li>
+      <li><strong>Instagram.</strong> It needs an image or video attached, and it stays disconnected in Buffer until it is reconnected.</li>
+    </ul>
+  </section>`;
+}
+
+/**
+ * Publishing tab: the pipeline's stages (flow), today's sends per platform against the daily cap,
+ * and plain-language docs. `record` is the stored snapshot (see src/publishing.js) or null before any
+ * push. Server-rendered, no JS, every value through esc().
+ * @param {(ReturnType<typeof loadPublishingRecord>) | null} record
+ * @returns {string} full HTML document
+ */
+export function renderPublishingPage(record) {
+  const body = record
+    ? `<p class="publishing-lede">Snapshot built ${esc(formatCet(record.generated_at))} CET${record.received_at ? `, received ${esc(formatCet(record.received_at))} CET` : ""}.</p>
+    <section class="group"><h2>Pipeline status</h2>${renderPublishingFlow(record.stages)}</section>
+    <section class="group"><h2>Per platform, today</h2>${renderPublishingPlatforms(record.platforms)}</section>`
+    : `<section class="group"><p class="empty">No publishing snapshot has been pushed yet. The Mac sends one with pipeline/publishing_status_push.py in the content engine repo; until then the stage and platform status is empty.</p></section>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publishing</title>
+<style>
+${PUBLISHING_CSS}
+</style>
+</head>
+<body>
+${renderNav("publishing")}
+<h1>Publishing</h1>
+${body}
+${renderPublishingDocs()}
 </body>
 </html>`;
 }

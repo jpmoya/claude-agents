@@ -2,8 +2,8 @@
 //
 // Routes: POST /beat, GET /status.json, GET /, GET /pipelines, GET /ci, POST /backlog-priority,
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
-// GET /robots.txt, GET /login, GET /auth/callback, else 404. X-Robots-Tag: noindex is applied in
-// one place to every response.
+// POST /publishing/push, GET /publishing, GET /robots.txt, GET /login, GET /auth/callback, else 404.
+// X-Robots-Tag: noindex is applied in one place to every response.
 //
 // POST /beat auth is unchanged: a pure-JS constant-time compare (XOR-accumulate, no early
 // return — crypto.subtle.timingSafeEqual doesn't exist in the Node test runtime) against both
@@ -30,7 +30,14 @@ import {
   renderCiPage,
   renderJobsPage,
   renderLearnings,
+  renderPublishingPage,
 } from "./render.js";
+import {
+  PUBLISHING_KV_KEY,
+  MAX_PUBLISHING_PUSH_BYTES,
+  normalizePublishingSnapshot,
+  loadPublishingRecord,
+} from "./publishing.js";
 import { captureError } from "./capture.js";
 import { KEEPALIVE_SECS, computeThresholds } from "./vocab.js";
 import { setBacklogPriority, isValidKeyList } from "./backlog-priority.js";
@@ -471,6 +478,58 @@ async function handleLearningsDelete(request, env) {
   return redirectTo("/learnings", 303);
 }
 
+/**
+ * POST /publishing/push — the Mac's one-way snapshot of the content publishing pipeline
+ * (benjis-content-engine pipeline/publishing_status_push.py). Same bearer auth and rate limiter as
+ * /learnings/push. The JSON body is validated against src/publishing.js (400 on any wrong shape,
+ * 413 over the cap) and stored whole under PUBLISHING_KV_KEY; the page only ever renders that.
+ */
+async function handlePublishingPush(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+
+  const token = extractBearerToken(request);
+  const okMac =
+    isConfiguredSecret(env.TOKEN_MAC) &&
+    constantTimeEqual(token ?? "", env.TOKEN_MAC);
+  const okVm =
+    isConfiguredSecret(env.TOKEN_VM) &&
+    constantTimeEqual(token ?? "", env.TOKEN_VM);
+  if (!okMac && !okVm) return noindexResponse(null, { status: 401 });
+
+  const rawBody = await request.text();
+  const byteLength = new TextEncoder().encode(rawBody).length;
+  if (byteLength > MAX_PUBLISHING_PUSH_BYTES)
+    return noindexResponse(null, { status: 413 });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const snapshot = normalizePublishingSnapshot(parsed);
+  if (!snapshot) return noindexResponse(null, { status: 400 });
+
+  await env.STATUS.put(
+    PUBLISHING_KV_KEY,
+    JSON.stringify({ ...snapshot, received_at: new Date().toISOString() }),
+  );
+  return noindexResponse(null, { status: 204 });
+}
+
+/** GET /publishing — renders the last pushed snapshot, or the empty state. `no-store`, like /learnings. */
+async function handlePublishingPage(env) {
+  const record = loadPublishingRecord(await env.STATUS.get(PUBLISHING_KV_KEY));
+  return noindexResponse(renderPublishingPage(record), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 function handleRobots() {
   return noindexResponse("User-agent: *\nDisallow: /\n", {
     status: 200,
@@ -716,6 +775,19 @@ export default {
         return noindexResponse(null, { status: 405 });
       if (!(await requireSession(request, env))) return redirectTo("/login");
       return handleLearningsDelete(request, env);
+    }
+
+    if (url.pathname === "/publishing/push") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      return handlePublishingPush(request, env);
+    }
+
+    if (url.pathname === "/publishing") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      if (!(await requireSession(request, env))) return redirectTo("/login");
+      return handlePublishingPage(env);
     }
 
     if (url.pathname === "/login") {
