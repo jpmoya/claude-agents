@@ -283,9 +283,10 @@ describe("GET /insights — session gate and rendering", () => {
     expect(html).toContain("click me");
   });
 
-  it("nav lists Insights and marks it current on /insights", async () => {
+  it("nav has one Insights entry, pointing at the queue, marked current on /insights", async () => {
     const html = await (await worker.fetch(getRequest("/insights"), makeEnv(), {})).text();
-    expect(html).toMatch(/<a href="\/insights" aria-current="page">Insights<\/a>/);
+    expect(html).toMatch(/<a href="\/insights\/queue" aria-current="page">Insights<\/a>/);
+    expect(html).not.toContain("Insights queue");
   });
 });
 

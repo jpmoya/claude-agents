@@ -48,6 +48,7 @@ import {
   loadInsightsRecord,
 } from "./insights.js";
 import { renderInsightQueuePage } from "./insight-queue-render.js";
+import { SEED_INSIGHT_QUEUE } from "./insight-seed.js";
 import {
   INSIGHT_QUEUE_ITEMS_KEY,
   INSIGHT_QUEUE_STATE_KEY,
@@ -630,7 +631,21 @@ async function readQueueRecords(env) {
     env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY),
     env.STATUS.get(INSIGHT_QUEUE_STATE_KEY),
   ]);
-  return { items: loadQueueItems(items), state: loadQueueState(state) };
+  return { items: await ensureQueueSeeded(env, items), state: loadQueueState(state) };
+}
+
+/**
+ * A fresh deploy fills the queue on its own: when no items have ever been stored, the bundled seed
+ * (src/insight-seed.js, generated from seed/seed-insights.md) is written once and used. A stored list
+ * is never touched, so approve/skip decisions in the state key always survive. A corrupt stored
+ * value is left alone (the page shows empty) rather than overwritten.
+ * @returns {Promise<ReturnType<typeof loadQueueItems>>}
+ */
+async function ensureQueueSeeded(env, raw) {
+  if (raw !== null && raw !== undefined) return loadQueueItems(raw);
+  const seeded = { ...SEED_INSIGHT_QUEUE, received_at: new Date().toISOString() };
+  await env.STATUS.put(INSIGHT_QUEUE_ITEMS_KEY, JSON.stringify(seeded));
+  return loadQueueItems(JSON.stringify(seeded));
 }
 
 /** Empty snapshot stands in before the first push, so every route has one shape to work with. */
