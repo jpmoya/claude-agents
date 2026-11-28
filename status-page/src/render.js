@@ -1101,14 +1101,14 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Six-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing"); the current page gets aria-current. */
-function renderNav(current) {
+/** Seven-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights queue"); the current page gets aria-current. */
+export function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights queue", "insights-queue")}</nav>`;
 }
 
-const ROOT_VARS_CSS = `  :root {
+export const ROOT_VARS_CSS = `  :root {
     color-scheme: light dark;
     --bg: #f7f8fa; --surface: #ffffff; --border: #e5e7eb; --text: #16181d; --muted: #6b7280;
     --accent: #4f46e5; --accent-soft: rgba(79, 70, 229, 0.1);
@@ -1129,7 +1129,7 @@ const ROOT_VARS_CSS = `  :root {
   }
   * { box-sizing: border-box; }`;
 
-const NAV_CSS = `  nav { margin-bottom: 1.5rem; display: flex; gap: 1.25rem; border-bottom: 1px solid var(--border); }
+export const NAV_CSS = `  nav { margin-bottom: 1.5rem; display: flex; gap: 1.25rem; border-bottom: 1px solid var(--border); }
   nav a { padding: 0 0 0.6rem; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 0.9rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   nav a:hover { color: var(--text); }
   nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }`;

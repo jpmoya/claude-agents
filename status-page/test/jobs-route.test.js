@@ -60,7 +60,7 @@ describe('GET /jobs — route', () => {
   });
 });
 
-describe('nav — six tabs, Jobs between CI and Learnings, Publishing last, current page marked', () => {
+describe('nav — seven tabs, Jobs between CI and Learnings, Publishing and Insights queue last, current page marked', () => {
   it.each([
     ['/', 'Status'],
     ['/pipelines', 'Pipelines'],
@@ -68,11 +68,12 @@ describe('nav — six tabs, Jobs between CI and Learnings, Publishing last, curr
     ['/jobs', 'Jobs'],
     ['/learnings', 'Learnings'],
     ['/publishing', 'Publishing'],
-  ])('%s lists Status | Pipelines | CI | Jobs | Learnings | Publishing and marks only %s as current', async (path, current) => {
+    ['/insights/queue', 'Insights queue'],
+  ])('%s lists Status | Pipelines | CI | Jobs | Learnings | Publishing | Insights queue and marks only %s as current', async (path, current) => {
     const html = await (await worker.fetch(getRequest(path), makeEnv(), {})).text();
     const nav = /<nav>[\s\S]*?<\/nav>/.exec(html)[0];
     const labels = [...nav.matchAll(/<a[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
-    expect(labels).toEqual(['Status', 'Pipelines', 'CI', 'Jobs', 'Learnings', 'Publishing']);
+    expect(labels).toEqual(['Status', 'Pipelines', 'CI', 'Jobs', 'Learnings', 'Publishing', 'Insights queue']);
     expect(nav).toContain('<a href="/jobs"');
     const marked = [...nav.matchAll(/<a[^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
     expect(marked).toEqual([current]);
