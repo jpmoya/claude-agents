@@ -374,6 +374,9 @@ sys.exit(p.returncode if p.returncode >= 0 else 128 - p.returncode)
 agents_down_check() {
   local out rc now kind tmp
   _ad_on || return 0
+  # first check on this host (no state yet): stamp it `ok` now, so failed logs left from before the deploy (a parked goal keeps its
+  # own and is re-read every tick) never raise a banner for an outage that is over. A host still logged out is caught just below.
+  [ -e "$PIPE/agents-down.state" ] || _ad_write "ok $(date +%s)"
   command -v claude >/dev/null 2>&1 || return 0
   out=$(_ad_bounded "${AGENTS_DOWN_STATUS_TIMEOUT_SECS:-30}" claude auth status); rc=$?
   [ "$rc" = 1 ] && [ "$(printf '%s' "$out" | jq -r '.loggedIn' 2>/dev/null)" = false ] && agents_down_raise auth

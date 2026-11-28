@@ -99,7 +99,7 @@ test_ad_logged_out_status_raises_in_one_check() {
 
 test_ad_logged_in_raises_nothing_and_never_probes() {
   ad_env; ad_check; ad_check; ad_check
-  assert_file_absent "$AD/pipe/agents-down.state" "no state" || { ad_done; return 1; }
+  assert_eq "$(ad_field 1)" ok "never down" || { ad_done; return 1; }
   assert_eq "$(ad_probes)" 0 "healthy host: zero probe runs" || { ad_done; return 1; }
   assert_eq "$(ad_slacks)" 0 "no Slack" || { ad_done; return 1; }
   ad_done
@@ -110,7 +110,7 @@ test_ad_unreadable_or_unsupported_status_raises_nothing() {
   for c in '1|garbage' '1|' "2|error: unknown command 'auth'" "0|$AD_OUT" "2|$AD_OUT" '1|{"authMethod":"none"}' '1|{"loggedIn": true}'; do
     ad_env; rc=${c%%|*}; out=${c#*|}; echo "$rc" > "$AD/status_rc"; printf '%s' "$out" > "$AD/status_out"
     ad_check
-    assert_file_absent "$AD/pipe/agents-down.state" "rc=$rc out=$out raises nothing" || { ad_done; return 1; }
+    assert_eq "$(ad_field 1)" ok "rc=$rc out=$out raises nothing" || { ad_done; return 1; }
     assert_eq "$(ad_probes)" 0 "and probes nothing" || { ad_done; return 1; }
     ad_done
   done
@@ -121,7 +121,7 @@ test_ad_hung_status_is_bounded_and_raises_nothing() {
   local t0 dt; t0=$(date +%s)
   ad_check AGENTS_DOWN_STATUS_TIMEOUT_SECS=1
   dt=$(( $(date +%s) - t0 ))
-  assert_file_absent "$AD/pipe/agents-down.state" "timed out: nothing raised" || { ad_done; return 1; }
+  assert_eq "$(ad_field 1)" ok "timed out: nothing raised" || { ad_done; return 1; }
   assert_lt "$dt" 4 "bounded" || { ad_done; return 1; }
   ad_done
 }
@@ -301,6 +301,38 @@ test_ad_unset_sentry_dsn_logs_a_line() {
   ad_done
 }
 
+test_ad_slack_post_carries_no_status_output_or_log_text() {
+  local private='{"loggedIn": false, "authMethod": "none", "email": "someone@example.invalid", "orgId": "org-SECRET-1", "orgName": "Example Org"}'
+  local posts s
+  ad_env
+  # raise 1: a failed run whose log carries private text, on the matched line and after it
+  ad_exit 1 "Failed to authenticate: token sk-ant-SECRET for someone@example.invalid" "private log line about Example Org"
+  # raise 2: a new outage, found by the status check
+  printf 'ok 1000\n' > "$AD/pipe/agents-down.state"
+  printf '%s' "$private" > "$AD/status_out"; echo 1 > "$AD/status_rc"
+  ad_check
+  assert_eq "$(ad_slacks)" 2 "one post from each raise path" || { ad_done; return 1; }
+  posts=$(grep 'hooks.slack.invalid' "$AD/posts")
+  for s in SECRET 'someone@' 'Example Org' loggedIn authMethod orgId 'sk-ant' 'private log line' 'token sk'; do
+    assert_not_contains "$posts" "$s" "Slack text carries no status output or log text" || { ad_done; return 1; }
+  done
+  ad_done
+}
+
+# #837 code review: logs left over from before this check was deployed (a parked goal keeps its failed log and is re-read every tick)
+test_ad_first_check_on_a_host_never_raises_from_older_logs() {
+  ad_env
+  ad_log "$AD/run.log" "$AD_EXPIRED"; ad_age "$AD/run.log" 60; echo 1 > "$AD/run.exit"
+  ad_check
+  ad_sh "agents_down_exit '$AD/run.log' '$AD/run.exit'"
+  assert_eq "$(ad_field 1)" ok "a log older than the first check raises nothing" || { ad_done; return 1; }
+  assert_eq "$(ad_slacks)" 0 "no Slack post" || { ad_done; return 1; }
+  local first; first=$(ad_field 2)
+  printf 'ok %s\n' $((first - 30)) > "$AD/pipe/agents-down.state"; ad_check
+  assert_eq "$(ad_field 2)" $((first - 30)) "later checks leave the stamp alone" || { ad_done; return 1; }
+  ad_done
+}
+
 # ------------------------------------------------------------------------------------------ AC: status line and heartbeat
 
 test_ad_launcher_status_prints_one_line() {
@@ -373,7 +405,7 @@ ad_orch_tick() {  # <exit code> <log line> [state line] -> the state after one t
   echo "host-orch-42-1700000000" > "$(rkp "$SQ_PIPE/orch-42.run-id")"
   echo "$1" > "$(rkp "$SQ_PIPE/orch-42.exit")"
   printf '===== [2026-11-25T23:55:00Z] LAUNCH issue=42 reason=manual =====\n%s\n' "$2" > "$(rkp "$SQ_PIPE/orch-42.log")"
-  [ -z "${3:-}" ] || echo "$3" > "$SQ_PIPE/agents-down.state"
+  echo "${3:-ok 1000}" > "$SQ_PIPE/agents-down.state"
   sq_seed_restarts 1 1 "$SQ_READY"; sq_marker "$SQ_READY"
   sq_tick
   awk '{print $1, $3}' "$SQ_PIPE/agents-down.state" 2>/dev/null
@@ -386,12 +418,14 @@ test_ad_wiring_orchestrator_exit() {
   assert_eq "$(ad_orch_tick 0 "All done." "down 1000 auth $(date +%s)" | awk '{print $1}')" "ok" "a successful run clears" || return 1
 }
 
-ad_lead_tick() {  # <exit code> <log line> -> the state after one goal tick
+ad_lead_tick() {  # <exit code> <log line> [first-deploy] -> the state after one goal tick
   gs_env
   echo 'AGENTS_DOWN_CHECK_ENABLED=1' >> "$GS_HOME/.claude/pipeline/config.local.sh"
+  [ "${3:-}" = first-deploy ] || echo 'ok 1000' > "$GS_PIPE/agents-down.state"
   ad_claude_stub "$GS_BIN/claude"
   gs_own "$GS_ID_MS12" 50 "$GS_SPEC_MS12" 600 "$1" 5
   printf '===== [2026-11-25T23:55:00Z] LAUNCH goal=%s =====\n%s\n' "$GS_ID_MS12" "$2" > "$GS_PIPE/goal-$GS_ID_MS12.log"
+  [ "${3:-}" != first-deploy ] || ad_age "$GS_PIPE/goal-$GS_ID_MS12.log" 3600
   gs_tick
   awk '{print $1, $3}' "$GS_PIPE/agents-down.state" 2>/dev/null
   gs_cleanup
@@ -400,7 +434,11 @@ ad_lead_tick() {  # <exit code> <log line> -> the state after one goal tick
 test_ad_wiring_lead_exit() {
   assert_eq "$(ad_lead_tick 1 "$AD_EXPIRED")" "down auth" "expired session" || return 1
   assert_eq "$(ad_lead_tick 1 "$AD_NOTLOGGED")" "down auth" "not logged in" || return 1
-  assert_eq "$(ad_lead_tick 1 "Error: connection reset")" "" "a plain crash raises nothing" || return 1
+  assert_eq "$(ad_lead_tick 1 "Error: connection reset" | awk '{print $1}')" "ok" "a plain crash raises nothing" || return 1
+}
+
+test_ad_wiring_leftover_lead_log_on_first_tick_after_deploy_raises_nothing() {
+  assert_eq "$(ad_lead_tick 1 "$AD_EXPIRED" first-deploy | awk '{print $1}')" "ok" "an outage log from before the deploy is not a new outage" || return 1
 }
 
 # ad_run_tick <intake|spec> <exit code> <log line> — a dead run of that kind with this log, one tick
@@ -412,6 +450,7 @@ ad_run_tick() {
   echo "project-a/repo-a 7" > "$SI_PIPE/$k.id"; echo "$SI_PIPE/repo-a" > "$SI_PIPE/$k.path"
   mk_dead_pid "$SI_PIPE" 7 "x"; mv "$SI_PIPE/orch-x.pid" "$SI_PIPE/$k.pid"
   echo 1 > "$SI_PIPE/$k.attempts"; echo "$2" > "$SI_PIPE/$k.exit"
+  echo 'ok 1000' > "$SI_PIPE/agents-down.state"
   printf 'old\n===== [2026-11-25T23:55:00Z] LAUNCH %s=7 =====\n%s\n' "$kind" "$3" > "$SI_PIPE/$k.log"
   si_tick
   awk '{print $1, $3}' "$SI_PIPE/agents-down.state" 2>/dev/null
@@ -465,11 +504,14 @@ run_test test_ad_failed_probe_is_captured_with_tags_and_no_private_data
 run_test test_ad_timed_out_probe_is_captured
 run_test test_ad_state_write_failure_is_captured
 run_test test_ad_unset_sentry_dsn_logs_a_line
+run_test test_ad_slack_post_carries_no_status_output_or_log_text
+run_test test_ad_first_check_on_a_host_never_raises_from_older_logs
 run_test test_ad_launcher_status_prints_one_line
 run_test test_ad_heartbeat_carries_agents_down_first_and_stable_across_ticks
 run_test test_ad_wiring_tick_raises_on_a_logged_out_status
 run_test test_ad_wiring_orchestrator_exit
 run_test test_ad_wiring_lead_exit
+run_test test_ad_wiring_leftover_lead_log_on_first_tick_after_deploy_raises_nothing
 run_test test_ad_wiring_intake_exit
 run_test test_ad_wiring_spec_exit
 run_test test_ad_intake_and_spec_launches_start_a_log_segment
