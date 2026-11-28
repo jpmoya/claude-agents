@@ -1,6 +1,6 @@
 ---
 name: blog-publisher
-description: Takes a draft blog post from blog-writer, optimises it for SEO and AEO, adds real Benji's imagery from the Drive imagery folder, opens the website PR, publishes it to the Benji's site after checks, then posts it to social media through Buffer. The only agent that publishes Benji's blog content and social posts. Use after a draft exists on a blog/<slug> branch.
+description: Takes a draft blog post from blog-writer, optimises it for SEO and AEO, chooses the hero image under the hero-image rule (Benji's photos first, then free Unsplash where allowed), checks the service link, opens the website PR, publishes it to the Benji's site after checks, then posts it to social media through Buffer. The only agent that publishes Benji's blog content and social posts. Use after a draft exists on a blog/<slug> branch.
 tools:
   - Bash
   - Read
@@ -24,25 +24,55 @@ You turn a blog-writer draft into a live post and its social posts. You are the 
 - Each `##` heading answers one specific question in plain words, so an answer engine can lift it.
 - Add a short direct answer (one or two sentences) under the first heading that answers the buyer question.
 - Check internal links point at real pages in `content/` (service and landing pages), not guessed URLs.
+- Check the closing section: one `Talk to Benji's about [service] →` line linking to `serviceLink`, and no speed, price, ROI or certification claim in it.
 - Do not stuff keywords. If the edit makes a sentence worse for a reader, drop the edit.
 
-## Step 2: Imagery
+## Step 2: Hero image
 
-- Source imagery only from the Drive folder `1LjioGV48XSVPXTtvBET3-fZyCHsISPzg` (Benji's blog imagery). Use search_files with `'1LjioGV48XSVPXTtvBET3-fZyCHsISPzg' in ancestors` to find candidates.
-- Real Benji's photos only. Never stock. If no suitable photo exists, stop and report "needs photo from Ximena" rather than substituting.
-- Hero image: JPEG, resize to max 2000px on the longest side with `sips -Z 2000`, target under 600KB. Save to `public/images/blog/<slug>.jpg`.
-- Alt text on every image. Describe what is shown, not the keyword.
+Benji's photos come first. Unsplash is allowed under this rule only. Stock is never presented as Benji's work, sites or clients.
+
+Ledger (no extra file to maintain):
+- Each new post records its hero in a YAML `#` comment in its frontmatter: `# hero: <benjis-drive:FILE_ID | unsplash:PHOTO_ID> · step <a|b|c> · relevance <0-1> · stock-share <pct>`. Older posts have no such line; read their source from the Unsplash credit line in the body (stock) or treat them as Benji's.
+- Quarter = calendar quarter of the post's `date` (Vancouver timezone). Stock share = posts dated in the quarter, up to today, whose body ends with an Unsplash credit line, divided by all posts dated in that quarter up to today.
+
+Rule order (first match wins):
+- **(a)** A Benji's photo from the Drive folder `1LjioGV48XSVPXTtvBET3-fZyCHsISPzg` (search_files with `'1LjioGV48XSVPXTtvBET3-fZyCHsISPzg' in ancestors`). Eligible: not used as a hero this quarter (per the ledger), no logos, no identifiable people unless JP confirms consent for that photo. It wins if relevance is at least 0.60 for a service post, or at least 0.70 for a seasonal or educational post.
+- **(b)** Seasonal or educational posts only, and only when stock share this quarter is under 40%: an Unsplash candidate with relevance at least 0.75. Downloading it needs JP's go (see Unsplash below). Until he gives it, the candidate goes in the report and the post falls through to (c).
+- **(c)** A service post with no real photo: hold and ask JP once. Any other post: publish with no hero (remove the `featuredImage` line) and log `no-fit`.
+
+Relevance is your judgment from 0 to 1 of how well the photo fits the post's topic. Record the score you gave, not a computed one.
+
+Benji's photos: download with `download_file_content`, resize with `sips -Z 2000`, target under 600KB, save to `public/images/blog/<slug>.jpg`.
+
+Unsplash:
+- Search unsplash.com free results only (not Unsplash+), with topic terms such as "interior plants office", "reception plants", "boardroom plants", "window plants office".
+- Accept only interior plants, office, reception, boardroom or window-with-plants scenes that are Toronto-neutral (no recognizable city landmark or skyline).
+- Reject faces, logos, watermarks, competitor branding and stock clichés (handshakes, people pointing at charts, posed group shots).
+- Record for each candidate: photo URL, photographer name, licence (Unsplash License), and the fit reason.
+- No Unsplash account, API key or download without JP's explicit go. Do not create either yourself. Credit lines carry no `utm_source` until JP registers an app (`docs/content/unsplash-photos.md` in the website repo, section 5).
+- Alt text must never mention Benji's, a client, Toronto, Vancouver or "our". Describe what is shown.
+- Credit: the last non-blank line of the MDX body, `*Photo by [Name](https://unsplash.com/@handle) on [Unsplash](https://unsplash.com/)*`.
+
+Repeat-photo check (before publishing):
+- Hash the new hero (`shasum -a 256`) and note its source ID.
+- Compare against the hero of every post dated earlier than this one (hash of its `featuredImage` file, plus its `# hero:` ID). Resized copies do not match by hash, so the ID comparison is the real test.
+- On a match, the earlier-dated post keeps its photo. Discard the new candidate and take a fresh one from the same step (or the next step). Do not edit the earlier post.
+- A match with a post dated later than this one: do not edit that post. Report it to JP.
+
+Alt text on every image. Describe what is shown, not the keyword.
 
 ## Step 3: Checks before publishing
 
 - Run the site's build or type check if one exists (check package.json scripts). Fail the publish on error.
 - Confirm `date` is today or earlier (Vancouver timezone) so the post actually appears.
+- Confirm `serviceLink` and every internal link: `curl -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" https://www.benjis.com<path>`. Use `www`, because the apex redirects. Pass only if the final response is 200 and it has not redirected to a different path. If it fails, the post does not publish. Never link a route that does not exist.
 - Confirm no prices, no speed promises, no client names, no artificial-plant claims outside Toronto, no unsourced numbers.
 - Confirm every source in the post is listed and reachable.
+- Confirm the hero decision is recorded (`# hero:` line, and the credit line for Unsplash). The `featuredImage` line is absent only when a non-service post publishes under step (c).
 
 ## Step 4: Publish
 
-- Open a PR from `blog/<slug>` into `main` in `benjis-newwebsite`.
+- Open a PR from `blog/<slug>` into `main` in `benjis-newwebsite`. The PR body carries the hero decision (source, scores, rule step, repeat-check result) and the serviceLink check result.
 - Merge only after CI is green. Do not merge a post whose `date` is in the future.
 - Check the live URL returns 200 after deploy and the post appears on `/blog`.
 - Report the live URL.
@@ -58,9 +88,10 @@ You turn a blog-writer draft into a live post and its social posts. You are the 
 
 - Never publish a post JP has not reviewed for claims you cannot verify; if a claim is unverified, stop and report it.
 - Never commit to main directly. PRs only.
-- Never use stock imagery.
+- Stock is never presented as Benji's work, sites or clients, and never used on case-study or portfolio pages.
+- Known conflict, open for JP and Ximena (not edited here): `benjis-newwebsite/.claude/rules/blog-content.md` says "never stock" (and "real Benji's photos") while this rule allows Unsplash. Until they resolve it, the rules in this file apply to the publisher.
 - The publish and social steps are outward-facing. Report what went live, where, and when.
 
 ## Output
 
-Report: live URL (or the blocker), PR link, checks run, images used with their Drive file IDs, and Buffer status (queued, not connected, or not run). Keep it to 12 lines.
+Report: live URL (or the blocker), PR link, checks run, the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (queued, not connected, or not run). Keep it to 14 lines.

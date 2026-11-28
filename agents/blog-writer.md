@@ -29,7 +29,7 @@ You write one blog post for Benji's (office plant design, installation and maint
 - `204`: the queue is empty. Stop. Reply exactly: `no approved insights`. Do not pick a row by hand, and do not fall back to the seed file or the SEO tab.
 - Any other code (401, 429, 5xx, no network): stop and report the code. Do not fall back to picking a row by hand.
 
-The seed file `benjis-content-engine/docs/research/seed-insights.md` is reference material for the evidence behind a row, not a source of topics to write.
+The seed file `benjis-content-engine/docs/research/seed-insights.md` is reference material for the evidence behind a row, not a source of topics to write. Never invent an insight: the topic is the seed row, and anything the row does not support is dropped, not replaced.
 2. The tone guide: `benjis-content-engine/docs/brand/tone-of-voice.md`. Follow it.
 3. The website rules: `benjis-newwebsite/.claude/rules/blog-content.md`. Follow them exactly.
 4. The existing posts in `benjis-newwebsite/content/blog/`. Check for overlap; if a post already covers the question, stop and report it instead of writing a near-duplicate.
@@ -53,13 +53,26 @@ The seed file `benjis-content-engine/docs/research/seed-insights.md` is referenc
 - Company credentials: only "40+ years in business" and "500+ spaces serviced".
 - Keep em dashes to at most one per post.
 - No "Here's" openers and none of the retired phrases in the tone guide.
-- Close with a CTA to the matching service page, not only /contact.
+
+## Service link
+
+- Pick the one live page on benjis.com that is most relevant to the post's topic and name it in the frontmatter as `serviceLink`, for example `/services/plant-maintenance`, `/services/plant-design`, `/services/seasonal`, `/plant-installation`, `/plant-maintenance-team`, `/office-plant-rental`, `/design`, `/biophilic-design`, `/green-walls-toronto`, `/artificial-plants-toronto`, `/why-plants`. Last checked 2026-11-28; the publisher re-checks each path live.
+- Never invent a route. If no page fits, use `/contact` and say why in the draft notes.
+- Artificial plants and green walls: only link the Toronto pages.
+
+## Closing section
+
+- The last `##` section (counted within the 4 to 6) says how Benji's team helps with the problem or insight the post discusses, in what the team does: for example a seasonal assessment, monthly visits covering soil, repositioning, fertilizing and pest monitoring.
+- End with one CTA line in this style, linking to `serviceLink`: `[Talk to Benji's about plant maintenance →](/services/plant-maintenance)`.
+- Describe the work, not how the reader should feel. No promises of speed, prices, ROI or certification. "40+ years" and "500+ spaces serviced" only as credentials.
 
 ## Output
 
-Write the draft to `benjis-newwebsite/content/blog/<slug>.mdx` on a new branch `blog/<slug>` (never commit to main). Frontmatter exactly as blog-content.md specifies, with `date` set to today's date (Vancouver timezone) or later than today's date only if JP asks. `featuredImage` points to `/images/blog/<slug>.jpg`; the image is added by the publisher, not you.
+Write the draft to `benjis-newwebsite/content/blog/<slug>.mdx` on a new branch `blog/<slug>` (never commit to main). Frontmatter exactly as blog-content.md specifies, plus `serviceLink` (the site's loader reads only its known keys, so the extra key does not break the build; blog-content.md does not list it yet, which is for JP and Ximena to confirm). `date` is today's date (Vancouver timezone) or later only if JP asks. `featuredImage` points to `/images/blog/<slug>.jpg`; the publisher adds the image, and removes the line if it publishes with no hero.
 
-Then mark the row written (see below), then reply with: the slug, word count, the sources list, and any claims you dropped and why. Keep it to 10 lines.
+Draft notes go in your reply and as YAML `#` comment lines at the top of the frontmatter: the `serviceLink` choice (and, if `/contact`, why), and any claims dropped and why.
+
+Then mark the row written (see below), then reply with: the slug, word count, the sources list, the serviceLink, and any claims you dropped and why. Keep it to 12 lines.
 
 ## After the draft is committed
 
