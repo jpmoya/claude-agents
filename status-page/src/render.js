@@ -6,6 +6,7 @@
 // tested directly per skills/quality-gate/SKILL.md).
 
 import { isIssueUrl, isPrUrl } from "./validate.js";
+import { isSafeCitationUrl } from "./insights.js";
 import { groupTickets, buildBacklog } from "./group.js";
 import { deriveAlerts } from "./alerts.js";
 import { selectGoalSnapshot, formatAge } from "./goal-snapshot.js";
@@ -1101,11 +1102,11 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Six-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing"); the current page gets aria-current. */
+/** Seven-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights"); the current page gets aria-current. */
 function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights", "Insights", "insights")}</nav>`;
 }
 
 const ROOT_VARS_CSS = `  :root {
@@ -1783,4 +1784,88 @@ ${body}
 ${renderPublishingDocs()}
 </body>
 </html>`;
+}
+
+const INSIGHTS_CSS = `${ROOT_VARS_CSS}
+  body { font-family: system-ui, -apple-system, sans-serif; color: var(--text); background: var(--bg);
+    margin: 0 auto; padding: 1rem; max-width: 46rem; line-height: 1.45; overflow-wrap: anywhere; }
+  nav { display: flex; flex-wrap: wrap; gap: 0.6rem 0.9rem; font-size: 0.9rem; margin-bottom: 1rem; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
+  h1 { font-size: 1.4rem; margin: 0.5rem 0; }
+  .insights-lede { color: var(--muted); font-size: 0.9rem; }
+  .insight { border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.9rem 1rem; margin: 0.9rem 0;
+    background: var(--surface); }
+  .insight h2 { font-size: 1.05rem; margin: 0 0 0.35rem; }
+  .insight-meta { color: var(--muted); font-size: 0.8rem; margin: 0 0 0.6rem; }
+  .insight-body { white-space: pre-wrap; font-size: 0.92rem; margin: 0; }
+  .insight-citations { font-size: 0.85rem; margin: 0.7rem 0 0; padding-left: 1.2rem; }
+  .insight-citations a { color: var(--text); }
+  .empty { color: var(--muted); font-size: 0.9rem; }`;
+
+const INSIGHT_KIND_LABELS = { internal: "Internal", public_page: "Public page" };
+const INSIGHT_STATUS_LABELS = {
+  draft: "Draft",
+  qa_failed: "QA failed",
+  needs_review: "Needs review",
+  approved: "Approved",
+  published: "Published",
+};
+
+/** One citation: an http(s) URL becomes a link, anything else (or no URL) is plain text. */
+function renderInsightCitation(citation) {
+  const label = citation.title || citation.url || "";
+  if (isSafeCitationUrl(citation.url)) {
+    return `<li><a href="${esc(citation.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a></li>`;
+  }
+  return `<li>${esc(label)}</li>`;
+}
+
+function renderInsightItem(item) {
+  const created = item.created_at ? `created ${formatCet(item.created_at)} CET` : "no date";
+  const citations = item.citations.length
+    ? `<ul class="insight-citations">${item.citations.map(renderInsightCitation).join("")}</ul>`
+    : "";
+  return `<article class="insight">
+    <h2>${esc(item.title)}</h2>
+    <p class="insight-meta">${esc(INSIGHT_KIND_LABELS[item.kind] ?? item.kind)} &middot; ${esc(INSIGHT_STATUS_LABELS[item.status] ?? item.status)} &middot; ${esc(created)}</p>
+    ${item.body_md ? `<div class="insight-body">${esc(item.body_md)}</div>` : ""}
+    ${citations}
+  </article>`;
+}
+
+/**
+ * Insights tab: the content engine's generated insights (content_items), pushed one-way from the
+ * Mac (POST /insights/push, skills/orchestrate/push-insights.sh). Read-only: nothing on this page
+ * writes back. `record` is the stored snapshot (see src/insights.js) or null before any push.
+ * Server-rendered, no JS, every value through esc().
+ * @param {(ReturnType<typeof loadInsightsRecord>) | null} record
+ * @returns {string} full HTML document
+ */
+export function renderInsightsPage(record) {
+  const items = record ? record.items : [];
+  const lede = record && record.received_at
+    ? `<p class="insights-lede">Generated insights from the content engine database. Last change received ${esc(formatCet(record.received_at))} CET.</p>`
+    : `<p class="insights-lede">Generated insights from the content engine database.</p>`;
+  const body = items.length
+    ? items.map(renderInsightItem).join("")
+    : `<p class="empty">No insights have been generated yet. The content engine has not written any; this page shows them once they are pushed.</p>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insights</title>
+<style>
+${INSIGHTS_CSS}
+</style>
+</head>
+<body>
+${renderNav("insights")}
+<h1>Insights</h1>
+${lede}
+${body}
+</body>
+</html>
+`;
 }
