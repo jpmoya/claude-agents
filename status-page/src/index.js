@@ -642,10 +642,10 @@ async function readQueueRecords(env) {
  * @returns {Promise<ReturnType<typeof loadQueueItems>>}
  */
 async function ensureQueueSeeded(env, raw) {
-  if (raw !== null && raw !== undefined) return loadQueueItems(raw);
+  if (raw !== null && raw !== undefined) return loadQueueItems(raw, SEED_INSIGHT_QUEUE);
   const seeded = { ...SEED_INSIGHT_QUEUE, received_at: new Date().toISOString() };
   await env.STATUS.put(INSIGHT_QUEUE_ITEMS_KEY, JSON.stringify(seeded));
-  return loadQueueItems(JSON.stringify(seeded));
+  return loadQueueItems(JSON.stringify(seeded), SEED_INSIGHT_QUEUE);
 }
 
 /** Empty snapshot stands in before the first push, so every route has one shape to work with. */
@@ -675,7 +675,7 @@ async function handleInsightQueuePush(request, env) {
   const snapshot = normalizeQueuePush(parsed);
   if (!snapshot) return noindexResponse(null, { status: 400 });
 
-  const stored = loadQueueItems(await env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY));
+  const stored = loadQueueItems(await env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY), SEED_INSIGHT_QUEUE);
   if (!stored || JSON.stringify(stored.insights) !== JSON.stringify(snapshot.insights)) {
     await env.STATUS.put(
       INSIGHT_QUEUE_ITEMS_KEY,

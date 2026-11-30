@@ -9,7 +9,10 @@
 //
 // Items snapshot (version 1):
 //   { generated_at: "2026-11-28T17:00:00Z",
-//     insights: [{ id, rank, title, question: string | null, evidence: [string], angle }] }
+//     insights: [{ id, rank, title, question: string, takeaway: string, evidence: [string], angle }] }
+// question and takeaway are both required: an insight without them is not a true insight and is
+// never queued. Items stored before those fields existed are completed from the bundled seed on
+// read (loadQueueItems with a seed), and dropped when the seed has no text for them either.
 //
 // State entry: { status: pending|approved|skipped|written, order: int | null, decided_at, decided_by,
 //   written_at? }. An id with no state entry is pending. `order` only matters for approved items;
@@ -34,6 +37,7 @@ const MAX_INSIGHTS = 50;
 const MAX_RANK = 9999;
 const MAX_TITLE = 200;
 const MAX_QUESTION = 500;
+const MAX_TAKEAWAY = 1000;
 const MAX_EVIDENCE_ITEMS = 10;
 const MAX_TEXT = 500;
 
@@ -46,8 +50,8 @@ function normalizeInsight(raw) {
   if (typeof raw.id !== "string" || !INSIGHT_ID_RE.test(raw.id)) return null;
   if (!Number.isInteger(raw.rank) || raw.rank < 1 || raw.rank > MAX_RANK) return null;
   if (!isText(raw.title, MAX_TITLE) || raw.title.trim() === "") return null;
-  const question = raw.question ?? null;
-  if (question !== null && !isText(question, MAX_QUESTION)) return null;
+  if (!isText(raw.question, MAX_QUESTION) || raw.question.trim() === "") return null;
+  if (!isText(raw.takeaway, MAX_TAKEAWAY) || raw.takeaway.trim() === "") return null;
   if (!Array.isArray(raw.evidence) || raw.evidence.length > MAX_EVIDENCE_ITEMS) return null;
   if (!raw.evidence.every((e) => isText(e, MAX_TEXT))) return null;
   if (!isText(raw.angle, MAX_TEXT)) return null;
@@ -55,7 +59,8 @@ function normalizeInsight(raw) {
     id: raw.id,
     rank: raw.rank,
     title: raw.title,
-    question: question === null || question.trim() === "" ? null : question,
+    question: raw.question,
+    takeaway: raw.takeaway,
     evidence: raw.evidence,
     angle: raw.angle,
   };
@@ -78,11 +83,38 @@ export function normalizeQueuePush(body) {
   return { generated_at: body.generated_at, insights };
 }
 
+function nonBlank(value) {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+/**
+ * Completes stored insights that predate the question/takeaway fields from the seed, matched by id.
+ * An insight still without both after that is left out, so the queue only ever holds true insights.
+ */
+function backfillFromSeed(insights, seed) {
+  const seedById = new Map((seed?.insights ?? []).map((i) => [i.id, i]));
+  const out = [];
+  for (const item of insights) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      out.push(item);
+      continue;
+    }
+    const fallback = seedById.get(item.id) ?? {};
+    const question = nonBlank(item.question) ?? nonBlank(fallback.question);
+    const takeaway = nonBlank(item.takeaway) ?? nonBlank(fallback.takeaway);
+    if (!question || !takeaway) continue;
+    out.push({ ...item, question, takeaway });
+  }
+  return out;
+}
+
 /**
  * @param {string | null} raw
+ * @param {{insights: object[]} | null} [seed] the bundled seed snapshot, used to backfill items
+ *   stored without a question or takeaway
  * @returns {({generated_at: string, insights: object[], received_at: string | null}) | null}
  */
-export function loadQueueItems(raw) {
+export function loadQueueItems(raw, seed = null) {
   if (typeof raw !== "string" || raw === "") return null;
   let parsed;
   try {
@@ -90,7 +122,8 @@ export function loadQueueItems(raw) {
   } catch {
     return null;
   }
-  const snapshot = normalizeQueuePush(parsed);
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.insights)) return null;
+  const snapshot = normalizeQueuePush({ ...parsed, insights: backfillFromSeed(parsed.insights, seed) });
   if (!snapshot) return null;
   const received_at = typeof parsed.received_at === "string" ? parsed.received_at : null;
   return { ...snapshot, received_at };
@@ -241,6 +274,7 @@ export function nextApproved(items, state) {
     rank: first.rank,
     title: first.title,
     question: first.question,
+    takeaway: first.takeaway,
     evidence: first.evidence,
     angle: first.angle,
   };

@@ -9,6 +9,7 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 1,
       "title": "Winter heating, dry air and office plants",
       "question": "Why do our office plants get brown tips every winter, and is the air too dry for staff too?",
+      "takeaway": "Health Canada's office guidance puts comfortable relative humidity at 30 to 50%, and dry-skin and dry-eye complaints rise below 30%. Jiang et al. (2024) measured working offices: median RH 29.1% with no plants, 38.9% with five, 49.2% with eighteen (one species, one climate).",
       "evidence": [
         "Jiang 2024 PLOS ONE (PMC11253968)",
         "Health Canada office IAQ guidance",
@@ -21,6 +22,7 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 2,
       "title": "Do office plants clean the air?",
       "question": "Will adding plants improve our air quality or lower CO2?",
+      "takeaway": "Not by much. Cummings and Waring (2019) found the air-cleaning effect is far slower than normal building ventilation.",
       "evidence": [
         "Cummings & Waring 2019 (Drexel)",
         "Wageningen ornamental plants study",
@@ -33,6 +35,7 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 3,
       "title": "Measuring office light (lux, foot-candles)",
       "question": "How do I know if a spot in our office has enough light for a plant?",
+      "takeaway": "Take a reading with a lux or foot-candle meter (1 fc = 10.76 lux). UF IFAS says offices lit only by fluorescents often measure 40 fc or less.",
       "evidence": [
         "UF IFAS houseplant light",
         "U Arizona indoor plant selection",
@@ -45,6 +48,7 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 4,
       "title": "Pest management in an occupied office",
       "question": "Our provider found mealybugs. What will they spray in an occupied office?",
+      "takeaway": "Extension guides for interior plantscapes describe integrated pest management: inspect new plants before they arrive, monitor, remove physically, replace plants that keep getting infested, and treat chemically only as a later step. Indoor options are limited because people share the space.",
       "evidence": [
         "U Kentucky PSEP IPM",
         "WSU interior plantscape pest control",
@@ -57,86 +61,12 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 5,
       "title": "WELL and Fitwel: what plants count toward biophilia",
       "question": "Do office plants count toward WELL or Fitwel certification?",
+      "takeaway": "Plants can support biophilia and nature-access credits, but the current WELL v2 text must be checked before any claim. Fitwel credits views of nature in shared spaces.",
       "evidence": [
         "WELL biophilia (check current v2 text)",
         "Fitwel views of nature"
       ],
       "angle": "Placement and coverage planning, not certification"
-    },
-    {
-      "id": "seed-06-pet-friendly-offices-toxic-plants",
-      "rank": 6,
-      "title": "Pet-friendly offices: toxic plants",
-      "question": null,
-      "evidence": [
-        "ASPCA toxic plant list",
-        "UC ANR"
-      ],
-      "angle": "Species choice for pet-friendly floors"
-    },
-    {
-      "id": "seed-07-office-plants-and-allergies",
-      "rank": 7,
-      "title": "Office plants and allergies",
-      "question": null,
-      "evidence": [
-        "Ficus-latex cross-reactivity (1990s studies, plant-care workers only)",
-        "Health Canada mould guidance"
-      ],
-      "angle": "Swap species, remove standing water"
-    },
-    {
-      "id": "seed-08-nature-at-work-and-stress-evidence-graded",
-      "rank": 8,
-      "title": "Nature at work and stress: evidence graded",
-      "question": null,
-      "evidence": [
-        "2023 Healthcare and IJERPH reviews",
-        "Nieuwenhuis 2014 field experiments"
-      ],
-      "angle": "Honest framing HR can defend"
-    },
-    {
-      "id": "seed-09-biophilia-business-case-without-invented-roi",
-      "rank": 9,
-      "title": "Biophilia business case without invented ROI",
-      "question": null,
-      "evidence": [
-        "Terrapin Economics of Biophilia (framework only)"
-      ],
-      "angle": "Which outcomes a client can track"
-    },
-    {
-      "id": "seed-10-planters-and-accessible-paths-ontario",
-      "rank": 10,
-      "title": "Planters and accessible paths (Ontario)",
-      "question": null,
-      "evidence": [
-        "Ontario Building Code accessibility (check 2024 Code)"
-      ],
-      "angle": "Planter placement on install"
-    },
-    {
-      "id": "seed-11-plant-lighting-for-interior-rooms",
-      "rank": 11,
-      "title": "Plant lighting for interior rooms",
-      "question": null,
-      "evidence": [
-        "U Minnesota lighting guide",
-        "Planterra"
-      ],
-      "angle": "Fixes for dark zones without guessing"
-    },
-    {
-      "id": "seed-12-living-walls-air-and-heat-claims-toronto-only",
-      "rank": 12,
-      "title": "Living walls: air and heat claims (Toronto only)",
-      "question": null,
-      "evidence": [
-        "UTS green wall biofilter study",
-        "2026 biochar paper (lab only)"
-      ],
-      "angle": "Realistic expectations"
     }
   ]
 };

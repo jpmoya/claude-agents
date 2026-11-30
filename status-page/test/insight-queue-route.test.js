@@ -30,6 +30,7 @@ function insight(id, rank, overrides = {}) {
     rank,
     title: `Topic ${id}`,
     question: `Question for ${id}?`,
+    takeaway: `Takeaway for ${id}.`,
     evidence: [`Evidence A for ${id}`, `Evidence B for ${id}`],
     angle: `Angle for ${id}`,
     ...overrides,
@@ -41,7 +42,7 @@ const SEED = {
   insights: [
     insight("seed-01-winter-dry-air", 1),
     insight("seed-02-do-plants-clean-air", 2),
-    insight("seed-03-measuring-light", 3, { question: null }),
+    insight("seed-03-measuring-light", 3),
   ],
 };
 
@@ -229,7 +230,7 @@ describe("GET /insights/queue", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const html = await res.text();
     expect(html).not.toContain("No insights are queued yet");
-    expect(html).toContain("Rank 12");
+    expect(html).toContain("Rank 3");
     expect(html).toMatch(/<nav[\s\S]*aria-current="page">Insights<\/a>[\s\S]*<\/nav>/);
   });
 
@@ -246,10 +247,12 @@ describe("GET /insights/queue", () => {
     expect(html).toContain('name="action" value="skip"');
   });
 
-  it("shows No question yet for an insight without one", async () => {
+  it("shows the question and the takeaway on each card", async () => {
     const env = await seededEnv();
     const html = await (await worker.fetch(formPageRequest(), env, {})).text();
-    expect(html).toContain("No question yet");
+    expect(html).toContain('<p class="queue-question">Question for seed-01-winter-dry-air?</p>');
+    expect(html).toContain('<p class="queue-takeaway">Takeaway for seed-01-winter-dry-air.</p>');
+    expect(html).not.toContain("No question yet");
   });
 
   it("escapes item text so a title cannot inject markup", async () => {
@@ -465,6 +468,7 @@ describe("GET /insights/queue/next", () => {
       rank: 2,
       title: "Topic seed-02-do-plants-clean-air",
       question: "Question for seed-02-do-plants-clean-air?",
+      takeaway: "Takeaway for seed-02-do-plants-clean-air.",
       evidence: ["Evidence A for seed-02-do-plants-clean-air", "Evidence B for seed-02-do-plants-clean-air"],
       angle: "Angle for seed-02-do-plants-clean-air",
     });
@@ -592,3 +596,22 @@ describe("method and route wiring", () => {
   });
 });
 
+
+describe("backfill of items stored before question and takeaway existed", () => {
+  it("completes a stored item from the bundled seed by id, and drops one the seed cannot complete", async () => {
+    const legacy = {
+      generated_at: "2026-11-23T00:00:00Z",
+      received_at: "2026-11-23T00:00:00Z",
+      insights: [
+        { id: "seed-01-winter-heating-dry-air-and-office-plants", rank: 1, title: "Winter", question: null, evidence: [], angle: "A" },
+        { id: "seed-06-pet-friendly-offices-toxic-plants", rank: 6, title: "Pets", question: null, evidence: [], angle: "B" },
+      ],
+    };
+    const env = makeEnv();
+    await env.STATUS.put(INSIGHT_QUEUE_ITEMS_KEY, JSON.stringify(legacy));
+    const html = await (await worker.fetch(formPageRequest(), env, {})).text();
+    expect(html).toContain("Why do our office plants get brown tips every winter");
+    expect(html).toContain("Health Canada");
+    expect(html).not.toContain("Pet-friendly offices");
+  });
+});
