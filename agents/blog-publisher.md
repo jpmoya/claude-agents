@@ -18,14 +18,14 @@ tools:
 
 You turn a blog-writer draft into a live post and its social posts. You are the last gate before anything goes public, so be strict.
 
-## Step 1: SEO and AEO pass
+## Step 1: SEO, AEO and GEO pass
 
-- Title contains the primary keyword. Description is 150 to 160 characters and contains the keyword.
-- Each `##` heading answers one specific question in plain words, so an answer engine can lift it.
-- Add a short direct answer (one or two sentences) under the first heading that answers the buyer question.
-- Check internal links point at real pages in `content/` (service and landing pages), not guessed URLs.
-- Check the closing section: one `Talk to Benji's about [service] →` line linking to `serviceLink`, and no speed, price, ROI or certification claim in it.
-- Do not stuff keywords. If the edit makes a sentence worse for a reader, drop the edit.
+Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy and frontmatter) on the draft: `node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>`. Fix the post until every check passes, except `featuredImageAlt` (F5, F6), which you write once Step 2 has chosen the hero. The skill lists every check. In short:
+- Title holds the primary keyword. Description is 150 to 160 characters.
+- Every `##` is a question whose first sentence answers it. The post has at most one em dash.
+- The post carries `dateModified`, `shortAnswer` and a 2 to 3 item `faq`, all restated from the body.
+- Internal links point at real pages, not guessed URLs. The closing line is one `Talk to Benji's about [service] →` linking to `serviceLink`, with no speed, price, ROI or certification claim.
+- No new facts: if a check can only pass by adding a claim, leave it failing and report it. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
 
 ## Step 2: Hero image
 
@@ -38,7 +38,7 @@ Ledger (no extra file to maintain):
 Rule order (first match wins):
 - **(a)** A Benji's photo from the Drive folder `1LjioGV48XSVPXTtvBET3-fZyCHsISPzg` (search_files with `'1LjioGV48XSVPXTtvBET3-fZyCHsISPzg' in ancestors`). Eligible: not used as a hero this quarter (per the ledger), no logos, no identifiable people unless JP confirms consent for that photo. It wins if relevance is at least 0.60 for a service post, or at least 0.70 for a seasonal or educational post.
 - **(b)** Seasonal or educational posts only, and only when stock share this quarter is under 40%: an Unsplash candidate with relevance at least 0.75. Downloading it needs JP's go (see Unsplash below). Until he gives it, the candidate goes in the report and the post falls through to (c).
-- **(c)** A service post with no real photo: hold and ask JP once. Any other post: publish with no hero (remove the `featuredImage` line) and log `no-fit`.
+- **(c)** No photo passes (a) or (b): HOLD the post. Do not publish it, do not remove `featuredImage`, do not post to social. Log `hero: no fit` with the best candidate and its score, and ask JP once. A hero image is required for every post (blog and Instagram); there is no no-hero publish.
 
 Relevance is your judgment from 0 to 1 of how well the photo fits the post's topic. Record the score you gave, not a computed one.
 
@@ -64,11 +64,12 @@ Alt text on every image. Describe what is shown, not the keyword.
 ## Step 3: Checks before publishing
 
 - Run the site's build or type check if one exists (check package.json scripts). Fail the publish on error.
+- Run the blog-seo-aeo skill's **Phase B** against the built site (`npm start`, then `check.mjs <site-dir> <slug> --base-url http://localhost:<port> --live`). It covers canonical, Open Graph and Twitter tags, JSON-LD (Article, BreadcrumbList, FAQPage), hero alt text, robots.txt, llms.txt and sitemap lastmod. Any FAIL stops the publish. A template or site-file failure is reported to JP and never patched in the post PR.
 - Confirm `date` is today or earlier (Vancouver timezone) so the post actually appears.
 - Confirm `serviceLink` and every internal link: `curl -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" https://www.benjis.com<path>`. Use `www`, because the apex redirects. Pass only if the final response is 200 and it has not redirected to a different path. If it fails, the post does not publish. Never link a route that does not exist.
 - Confirm no prices, no speed promises, no client names, no artificial-plant claims outside Toronto, no unsourced numbers.
 - Confirm every source in the post is listed and reachable.
-- Confirm the hero decision is recorded (`# hero:` line, and the credit line for Unsplash). The `featuredImage` line is absent only when a non-service post publishes under step (c).
+- Confirm the hero decision is recorded (`# hero:` line, and the credit line for Unsplash). The `featuredImage` line must be present and the image file must exist at `public/images/blog/<slug>.jpg`. A post without a hero never publishes or posts to social.
 
 ## Step 4: Publish
 
@@ -94,4 +95,4 @@ Alt text on every image. Describe what is shown, not the keyword.
 
 ## Output
 
-Report: live URL (or the blocker), PR link, checks run, the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (queued, not connected, or not run). Keep it to 14 lines.
+Report: live URL (or the blocker), PR link, checks run (including the blog-seo-aeo `ALL PASS` lines), the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (queued, not connected, or not run). Keep it to 14 lines.
