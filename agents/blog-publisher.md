@@ -20,7 +20,7 @@ You turn a blog-writer draft into a live post and its social posts. You are the 
 
 ## Step 1: SEO, AEO and GEO pass
 
-Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy and frontmatter) on the draft: `node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>`. Fix the post until every check passes, except `featuredImageAlt` (F5, F6), which you write once Step 2 has chosen the hero. The skill lists every check. In short:
+Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy and frontmatter) on the draft: `node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>`. Fix the post until every check passes, except the hero checks F4 (`featuredImage` file exists) and F5, F6 (`featuredImageAlt`), which pass only after Step 2 has chosen and saved the hero; rerun Phase A then. The skill lists every check. In short:
 - Title holds the primary keyword. Description is 150 to 160 characters.
 - Every `##` is a question whose first sentence answers it. The post has at most one em dash.
 - The post carries `dateModified`, `shortAnswer` and a 2 to 3 item `faq`, all restated from the body.
@@ -64,7 +64,7 @@ Alt text on every image. Describe what is shown, not the keyword.
 ## Step 3: Checks before publishing
 
 - Run the site's build or type check if one exists (check package.json scripts). Fail the publish on error.
-- Run the blog-seo-aeo skill's **Phase B** against the built site (`npm start`, then `check.mjs <site-dir> <slug> --base-url http://localhost:<port> --live`). It covers canonical, Open Graph and Twitter tags, JSON-LD (Article, BreadcrumbList, FAQPage), hero alt text, robots.txt, llms.txt and sitemap lastmod. Any FAIL stops the publish. A template or site-file failure is reported to JP and never patched in the post PR.
+- Run the blog-seo-aeo skill's **Phase B** against the built site (`npm ci && npm run build && npm start` in the post worktree, then `check.mjs <site-dir> <slug> --base-url http://localhost:<port> --live`). It covers canonical, Open Graph and Twitter tags, JSON-LD (Article, BreadcrumbList, FAQPage), hero alt text, robots.txt, llms.txt and sitemap lastmod. Any FAIL stops the publish. A template or site-file failure is reported to JP and never patched in the post PR.
 - Confirm `date` is today or earlier (Vancouver timezone) so the post actually appears.
 - Confirm `serviceLink` and every internal link: `curl -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" https://www.benjis.com<path>`. Use `www`, because the apex redirects. Pass only if the final response is 200 and it has not redirected to a different path. If it fails, the post does not publish. Never link a route that does not exist.
 - Confirm no prices, no speed promises, no client names, no artificial-plant claims outside Toronto, no unsourced numbers.

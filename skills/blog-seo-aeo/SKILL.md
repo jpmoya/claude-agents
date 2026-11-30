@@ -20,6 +20,8 @@ Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a us
 
 ## Phase A: copy and frontmatter (publisher Step 1)
 
+F4, F5 and F6 depend on the hero, so they pass only after publisher Step 2. Rerun Phase A once the hero is saved.
+
 Each of these has a check ID in check.mjs.
 
 **Copy**
@@ -48,7 +50,7 @@ Each of these has a check ID in check.mjs.
 
 ## Phase B: rendered output (publisher Step 3, after the hero and the build)
 
-Run `npm run build && npm start` in the post branch's worktree, then run the checker with `--base-url`. Pass `--live` too so it curls every internal link on www.
+Run `npm ci && npm run build && npm start` in the post branch's worktree. `npm ci` is required because a worktree otherwise picks up the parent checkout's stale `node_modules`, then run the checker with `--base-url`. Pass `--live` too so it curls every internal link on www.
 
 **Template, checked per post**
 
