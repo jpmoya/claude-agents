@@ -38,7 +38,7 @@ Source: Opus research pass, 2026-11-23, checking Benji's blog (42 posts), Ambius
 
 **4. Pest management**
 - Question: "Our provider found mealybugs. What will they spray in an occupied office?"
-- Answer: Extension guides for interior plantscapes describe integrated pest management: inspect new plants before they arrive, monitor, remove physically, replace plants that keep getting infested, and treat chemically only as a later step. Indoor options are limited because people share the space. Buyers should ask what happens at each step and how it's recorded.
+- Answer: Extension guides for interior plantscapes describe integrated pest management: inspect new plants before they arrive, monitor, remove physically, replace plants that keep getting infested, and treat chemically only as a later step. At Benji's we use only non-toxic pest control products, such as neem oil. Indoor options are limited because people share the space. Buyers should ask what happens at each step and how it's recorded.
 - Data we need: pest incidents by month and species, how each was handled, repeat rates, and a written operations protocol.
 
 **5. WELL and Fitwel**

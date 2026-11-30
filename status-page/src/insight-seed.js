@@ -48,7 +48,7 @@ export const SEED_INSIGHT_QUEUE = {
       "rank": 4,
       "title": "Pest management in an occupied office",
       "question": "Our provider found mealybugs. What will they spray in an occupied office?",
-      "takeaway": "Extension guides for interior plantscapes describe integrated pest management: inspect new plants before they arrive, monitor, remove physically, replace plants that keep getting infested, and treat chemically only as a later step. Indoor options are limited because people share the space.",
+      "takeaway": "Extension guides for interior plantscapes describe integrated pest management: inspect new plants before they arrive, monitor, remove physically, replace plants that keep getting infested, and treat chemically only as a later step. At Benji's we use only non-toxic pest control products, such as neem oil.",
       "evidence": [
         "U Kentucky PSEP IPM",
         "WSU interior plantscape pest control",
