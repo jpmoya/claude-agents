@@ -20,7 +20,8 @@ function insight(id, rank, extra = {}) {
     id,
     rank,
     title: `Title ${id}`,
-    question: null,
+    question: `Question for ${id}?`,
+    takeaway: `Takeaway for ${id}.`,
     evidence: [],
     angle: "",
     ...extra,
@@ -37,25 +38,34 @@ describe("normalizeQueuePush", () => {
     const out = normalizeQueuePush({
       generated_at: "2026-11-28T17:00:00Z",
       extra: true,
-      insights: [{ ...insight("seed-01-x", 1, { question: "Why?" }), junk: 1 }],
+      insights: [{ ...insight("seed-01-x", 1, { question: "Why?", takeaway: "Because." }), junk: 1 }],
     });
     expect(out.insights[0]).toEqual({
       id: "seed-01-x",
       rank: 1,
       title: "Title seed-01-x",
       question: "Why?",
+      takeaway: "Because.",
       evidence: [],
       angle: "",
     });
     expect(out.extra).toBeUndefined();
   });
 
-  it("turns a blank question into null", () => {
+  it("rejects an insight with a blank or missing question or takeaway", () => {
+    const ok = { generated_at: "2026-11-28T17:00:00Z" };
+    expect(normalizeQueuePush({ ...ok, insights: [insight("a", 1, { question: "   " })] })).toBeNull();
+    expect(normalizeQueuePush({ ...ok, insights: [insight("a", 1, { question: null })] })).toBeNull();
+    expect(normalizeQueuePush({ ...ok, insights: [insight("a", 1, { takeaway: "" })] })).toBeNull();
+    expect(normalizeQueuePush({ ...ok, insights: [insight("a", 1, { takeaway: undefined })] })).toBeNull();
+  });
+
+  it("keeps the takeaway with the question", () => {
     const out = normalizeQueuePush({
       generated_at: "2026-11-28T17:00:00Z",
-      insights: [insight("a", 1, { question: "   " })],
+      insights: [insight("a", 1, { question: "Why?", takeaway: "Because. Yes." })],
     });
-    expect(out.insights[0].question).toBeNull();
+    expect(out.insights[0].takeaway).toBe("Because. Yes.");
   });
 
   it("rejects non-object bodies, bad timestamps, bad ids, duplicate ids and too many items", () => {

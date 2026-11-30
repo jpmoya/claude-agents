@@ -19,8 +19,8 @@ ${NAV_CSS}
   .queue-card:first-child { border-top: none; padding-top: 0; }
   .queue-title { font-size: 0.95rem; font-weight: 600; margin: 0; }
   .queue-meta { font-size: 0.75rem; color: var(--muted); margin: 0.15rem 0 0; }
-  .queue-question { font-size: 0.85rem; line-height: 1.5; margin: 0.4rem 0 0; }
-  .queue-question.muted { color: var(--muted); }
+  .queue-question { font-size: 0.9rem; font-weight: 600; line-height: 1.45; margin: 0.35rem 0 0; }
+  .queue-takeaway { font-size: 0.85rem; line-height: 1.5; margin: 0.35rem 0 0; color: var(--text); }
   .queue-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0.5rem 0 0.2rem; }
   .queue-evidence { font-size: 0.8rem; line-height: 1.5; color: var(--muted); margin: 0; padding-left: 1.2rem; }
   .queue-angle { font-size: 0.85rem; line-height: 1.5; margin: 0; }
@@ -57,14 +57,18 @@ function renderEvidence(evidence) {
   return `<ul class="queue-evidence">${evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`;
 }
 
+// Every queued insight carries a question and a takeaway (the queue drops any without both), so
+// each card shows them under the title.
+function renderQuestionAndTakeaway(item) {
+  return `<p class="queue-question">${esc(item.question)}</p>
+    <p class="queue-takeaway">${esc(item.takeaway)}</p>`;
+}
+
 function renderPendingCard(item) {
-  const question = item.question
-    ? `<p class="queue-question">${esc(item.question)}</p>`
-    : '<p class="queue-question muted">No question yet</p>';
   return `<article class="queue-card">
     <p class="queue-title">${esc(item.title)}</p>
     <p class="queue-meta">Rank ${esc(item.rank)}</p>
-    ${question}
+    ${renderQuestionAndTakeaway(item)}
     <p class="queue-label">Evidence</p>
     ${renderEvidence(item.evidence)}
     <p class="queue-label">Benji's angle</p>
@@ -80,6 +84,7 @@ function renderApprovedItem(item, index, count) {
   return `<li>
       <p class="queue-title">${esc(item.title)}</p>
       <p class="queue-meta">Rank ${esc(item.rank)}</p>
+      ${renderQuestionAndTakeaway(item)}
       <div class="queue-actions">
         ${renderDecideForm(item.id, "reorder", "Move up", { direction: "up", disabled: index === 0 })}
         ${renderDecideForm(item.id, "reorder", "Move down", { direction: "down", disabled: index === count - 1 })}
@@ -92,6 +97,7 @@ function renderSkippedItem(item) {
   return `<li class="queue-card">
       <p class="queue-title">${esc(item.title)}</p>
       <p class="queue-meta">Rank ${esc(item.rank)}</p>
+      ${renderQuestionAndTakeaway(item)}
       <div class="queue-actions">${renderDecideForm(item.id, "restore", "Restore")}</div>
     </li>`;
 }

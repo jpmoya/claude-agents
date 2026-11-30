@@ -19,15 +19,24 @@ const ITEMS_KEY = "insights:queue:items";
 const STATE_KEY = "insights:queue:state";
 
 describe("seed list parsing", () => {
-  it("yields the 12 ranked topics, in rank order, with the hand-checked ids and questions", () => {
+  it("queues only the 5 ranked topics that have a question and answer, with the hand-checked ids, questions and takeaways", () => {
     const { insights } = parseSeedInsights(readFileSync(join(root, SEED_MD_PATH), "utf-8"));
-    expect(insights).toHaveLength(12);
-    expect(insights.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(insights).toHaveLength(5);
+    expect(insights.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(insights[0].takeaway).toBe(
+      "Health Canada's office guidance puts comfortable relative humidity at 30 to 50%, and dry-skin and dry-eye complaints rise below 30%. Jiang et al. (2024) measured working offices: median RH 29.1% with no plants, 38.9% with five, 49.2% with eighteen (one species, one climate).",
+    );
+    expect(insights[1].takeaway).toBe(
+      "Not by much. Cummings and Waring (2019) found the air-cleaning effect is far slower than normal building ventilation.",
+    );
     expect(insights[0].id).toBe("seed-01-winter-heating-dry-air-and-office-plants");
     expect(insights[0].question).toBe(
       "Why do our office plants get brown tips every winter, and is the air too dry for staff too?",
     );
-    expect(insights[5].question).toBeNull();
+    for (const i of insights) {
+      expect(i.question.trim()).not.toBe("");
+      expect(i.takeaway.trim()).not.toBe("");
+    }
     expect(insights[0].evidence).toEqual([
       "Jiang 2024 PLOS ONE (PMC11253968)",
       "Health Canada office IAQ guidance",
@@ -38,7 +47,7 @@ describe("seed list parsing", () => {
   it("the committed src/insight-seed.js is exactly what the seed list generates", () => {
     const regenerated = renderSeedModule(parseSeedInsights(readFileSync(join(root, SEED_MD_PATH), "utf-8")));
     expect(readFileSync(join(root, SEED_MODULE_PATH), "utf-8")).toBe(regenerated);
-    expect(SEED_INSIGHT_QUEUE.insights).toHaveLength(12);
+    expect(SEED_INSIGHT_QUEUE.insights).toHaveLength(5);
   });
 
   it("the seed copy matches the content engine's seed list when that checkout is present", () => {
@@ -49,14 +58,15 @@ describe("seed list parsing", () => {
 });
 
 describe("queue seeding", () => {
-  it("writes the seed once when the queue has never been stored, and shows 12 pending items", async () => {
+  it("writes the seed once when the queue has never been stored, and shows 5 pending items", async () => {
     const env = makeEnv({ STATUS: createMockKV({}) });
     const html = await (await worker.fetch(getRequest("/insights/queue"), env, {})).text();
     expect(env.STATUS._calls().put).toBe(1);
     expect(html).toContain("Rank 1");
-    expect(html).toContain("Rank 12");
+    expect(html).toContain("Rank 5");
+    expect(html).not.toContain("Rank 6");
     const stored = JSON.parse(await env.STATUS.get(ITEMS_KEY));
-    expect(stored.insights).toHaveLength(12);
+    expect(stored.insights).toHaveLength(5);
     expect(stored.insights[0].id).toBe("seed-01-winter-heating-dry-air-and-office-plants");
   });
 
@@ -73,7 +83,7 @@ describe("queue seeding", () => {
     });
     const html = await (await worker.fetch(getRequest("/insights/queue"), env, {})).text();
     expect(env.STATUS._calls().put).toBe(0);
-    expect(html).not.toContain("Rank 12");
+    expect(html).not.toContain("Rank 5");
     const stored = JSON.parse(await env.STATUS.get(ITEMS_KEY));
     expect(stored.insights).toHaveLength(3);
   });

@@ -51,10 +51,14 @@ for line in text.splitlines():
         "angle": cells[3],
     })
 
-# Seed examples: "**N. Title**" then "- Question: \"...\"".
-questions = {}
-for m in re.finditer(r'\*\*(\d+)\. [^*]+\*\*\s*\n- Question: "([^"]+)"', text):
-    questions[int(m.group(1))] = m.group(2).strip()
+# Seed examples: "**N. Title**", then "- Question: \"...\"", then "- Answer: ...". The takeaway is the
+# first two sentences of the answer ("et al." is an abbreviation, not a sentence end).
+examples = {}
+for m in re.finditer(r'\*\*(\d+)\. [^*]+\*\*\s*\n- Question: "([^"]+)"\s*\n- Answer: ([^\n]+)', text):
+    answer = m.group(3).strip().replace("et al.", "et al\x01")
+    sentences = re.split(r'(?<=[.!?])\s+(?=[A-Z("])', answer)[:2]
+    takeaway = " ".join(sentences).replace("et al\x01", "et al.").strip()
+    examples[int(m.group(1))] = {"question": m.group(2).strip(), "takeaway": takeaway}
 
 
 def slug(value):
@@ -62,14 +66,19 @@ def slug(value):
     return s[:50].strip("-")
 
 
+# Only insights with both a question and an answer are queued; the rest wait until they are written.
 insights = []
 for row in rows[:50]:
+    example = examples.get(row["rank"])
+    if not example or not example["question"] or not example["takeaway"]:
+        continue
     evidence = [part.strip() for part in row["evidence"].split(";") if part.strip()]
     insights.append({
         "id": f"seed-{row['rank']:02d}-{slug(row['topic'])}",
         "rank": row["rank"],
         "title": row["topic"],
-        "question": questions.get(row["rank"]),
+        "question": example["question"],
+        "takeaway": example["takeaway"],
         "evidence": evidence[:10],
         "angle": row["angle"],
     })
