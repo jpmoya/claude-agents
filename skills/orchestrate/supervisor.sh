@@ -2432,15 +2432,15 @@ fi
 tick_mark step3b-intake
 # 3c. Spec — PM-only run (#115) for one `user-feedback-needs-spec` idea: claim, swap in agent-in-progress, launch `claude --agent product-manager -p`.
 #     Never adds agent-go and never starts an orchestrator. When the PM exits, drop agent-in-progress + needs-spec and add agent-proposed (JP's digest).
-#     Any PM routing marker except REJECTED blocks a launch, as do two REJECTED needs-spec (a PM REJECTED needs-spec is how a fix reaches here). State: PIPE/spec-<owner_repo>-<n>.* A run that exits with no PM marker is classified like an intake run (#676, fb_* above): limit / transient exits are released without counting; two failed runs give up, with a NOTE, for 6h (4 cycles at most).
+#     Any PM routing marker except REJECTED blocks a launch, as do two REJECTED needs-spec (a PM REJECTED needs-spec is how a fix reaches here, and so is a fullstack-developer REJECTED needs-spec sending a fast-lane ticket back for a re-spec) — #835: a PM marker only blocks when posted AFTER the latest REJECTED needs-spec comment; one from before that rejection never counts. State: PIPE/spec-<owner_repo>-<n>.* A run that exits with no PM marker is classified like an intake run (#676, fb_* above): limit / transient exits are released without counting; two failed runs give up, with a NOTE, for 6h (4 cycles at most).
 spec_key() { printf 'spec-%s-%s' "${1//\//_}" "$2"; }
 spec_pm_markers() {  # <owner/repo> <issue> → PM routing markers other than REJECTED, +1 once two REJECTED needs-spec are on the issue (re-reject loop stop)
   gh issue view "$2" --repo "$1" --json comments 2>/dev/null | spec_pm_markers_json
 }
-spec_pm_markers_json() {  # same count, from `--json comments` output on stdin (the exit handler reads the comments once)
-  jq --arg re "$(marker_re product-manager)" '[.comments[].body | split("\n")] as $c
-    | ([$c[] | select(.[0] | test($re) and (test("\\] REJECTED") | not))] | length)
-    + (if ([$c[] | select((.[0] | test("^\\*\\*\\[(product-manager|fullstack-developer)\\] REJECTED")) and ((.[1] // "") | test("^Reason: needs-spec")))] | length) >= 2 then 1 else 0 end)' 2>/dev/null
+spec_pm_markers_json() {  # same count, from `--json comments` output on stdin (the exit handler reads the comments once); #835: only PM markers after the latest REJECTED needs-spec comment count
+  jq --arg re "$(marker_re product-manager)" '(.comments | to_entries) as $ce
+    | ([$ce[] | select(.value.body | split("\n") as $l | ($l[0] | test("^\\*\\*\\[(product-manager|fullstack-developer)\\] REJECTED")) and (($l[1] // "") | test("^Reason: needs-spec"))) | .key] | if length > 0 then max else -1 end) as $cut | ([$ce[] | select(.key > $cut) | .value.body | split("\n") | select(.[0] | test($re) and (test("\\] REJECTED") | not))] | length)
+    + (if ([.comments[].body | split("\n")] as $c | [$c[] | select((.[0] | test("^\\*\\*\\[(product-manager|fullstack-developer)\\] REJECTED")) and ((.[1] // "") | test("^Reason: needs-spec")))] | length) >= 2 then 1 else 0 end)' 2>/dev/null
 }
 for idf in "$PIPE"/spec-*.id; do   # exited PM runs: marker posted -> hand the spec to JP; none -> one retry, then park
   [ -e "$idf" ] || break

@@ -234,6 +234,29 @@ test_sp_ac1_needs_spec_rejected_plus_other_pm_marker_still_blocks() {
   assert_not_contains "$log" "ISSUE=7" "AC1: any other PM routing marker still blocks step A" || return 1
 }
 
+# ------------------------------------------------------------------------------------------------ #835: marker-order guard (Benjis-Plants/benjis-ops-tool#2977)
+# A PM READY posted BEFORE a later developer needs-spec REJECTED (the fast lane's normal order) must not block the re-spec.
+
+test_sp_ac1_issue835_stale_pm_ready_before_dev_rejected_needs_spec_still_launches() {
+  sp_env; touch "$SP_D/claude-mode-ready"; sp_issue 7 project-a/repo-a user-feedback user-feedback-needs-spec
+  sp_comment 7 $'**[product-manager] READY FOR ENGINEERING**\nUI change: no\nLane: fast'
+  sp_comment 7 $'**[fullstack-developer] REJECTED**\nReason: needs-spec'
+  sp_tick; local n log; n=$(sp_pm_launches); log=$(cat "$SP_D/claude.log"); sp_cleanup
+  assert_eq "$n" "1" "#835: a PM READY posted before a later developer needs-spec REJECTED no longer blocks the re-spec" || return 1
+  assert_contains "$log" "ISSUE=7 AGENT=product-manager" "#835: step A launches the PM on #7 despite the earlier stale READY" || return 1
+}
+
+test_sp_ac1_issue835_exit_handler_not_fooled_by_stale_pm_ready() {
+  sp_env; sp_issue 7 project-a/repo-a user-feedback user-feedback-needs-spec   # no claude-mode-ready: the relaunched run posts nothing
+  sp_comment 7 $'**[product-manager] READY FOR ENGINEERING**\nUI change: no\nLane: fast'
+  sp_comment 7 $'**[fullstack-developer] REJECTED**\nReason: needs-spec'
+  sp_tick   # launches the PM (the guard now reads 0); the stub posts no new marker and exits
+  sp_tick   # the exit handler reads the same stale READY + REJECTED comments
+  local labels; labels=$(sp_labels 7)
+  sp_cleanup
+  assert_not_contains ",$labels," ",agent-proposed," "#835: the exit handler must not report 'spec written' off the stale pre-rejection PM READY" || return 1
+}
+
 # ------------------------------------------------------------------------------------------------ AC3 REJECTED done state
 
 # sp_rejected <repo-label-json> <comment body> — issue 42, exited orchestrator, .start 1300 s old (past the BLOCKED grace)
