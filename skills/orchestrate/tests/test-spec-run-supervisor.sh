@@ -251,9 +251,11 @@ test_sp_ac1_issue835_exit_handler_not_fooled_by_stale_pm_ready() {
   sp_comment 7 $'**[product-manager] READY FOR ENGINEERING**\nUI change: no\nLane: fast'
   sp_comment 7 $'**[fullstack-developer] REJECTED**\nReason: needs-spec'
   sp_tick   # launches the PM (the guard now reads 0); the stub posts no new marker and exits
+  local n1; n1=$(sp_pm_launches)
   sp_tick   # the exit handler reads the same stale READY + REJECTED comments
   local labels; labels=$(sp_labels 7)
   sp_cleanup
+  assert_eq "$n1" "1" "#835: tick 1 must actually launch the PM (guard reads 0 despite the stale READY) — otherwise the exit-handler assertion below is vacuous" || return 1
   assert_not_contains ",$labels," ",agent-proposed," "#835: the exit handler must not report 'spec written' off the stale pre-rejection PM READY" || return 1
 }
 
