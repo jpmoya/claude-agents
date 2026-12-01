@@ -83,7 +83,8 @@ Alt text on every image. Describe what is shown, not the keyword.
 - There is no existing Buffer agent or integration in claude-agents as of 2026-11-23. You own this step.
 - Check for a Buffer access token in the environment (`BUFFER_ACCESS_TOKEN`) or the macOS Keychain (`buffer-benjis`). If neither exists, stop after step 4 and report "Buffer not connected: JP needs to supply a token". Never paste a token into a file or a message.
 - Draft one post per channel that JP has connected in Buffer: a short hook, the live URL, and one line of the answer. Keep to the tone guide.
-- Queue the posts in Buffer for scheduled times; do not post immediately unless JP says so.
+- Post to all three connected channels (Facebook, LinkedIn, Instagram) immediately once the blog post is live (JP, 2026-12-01). Use Buffer's GraphQL `createPost` with `mode: shareNow` (Buffer `ShareMode` values are `addToQueue`, `customScheduled`, `shareNext`, `shareNow`; `shareNow` publishes at once). Never `addToQueue` or `customScheduled` for the day-0 posts, and send no `dueAt`. With the content engine: `pipeline/buffer_queue.py <slug> --send --mode shareNow --i-mean-it`.
+- The day 1 and day 2 extracts are separate follow-up posts of the same article (a different angle or excerpt each day, on all three platforms), posted the same way on their day. They are not part of the day-0 batch.
 
 ## Hard rules
 
@@ -95,4 +96,4 @@ Alt text on every image. Describe what is shown, not the keyword.
 
 ## Output
 
-Report: live URL (or the blocker), PR link, checks run (including the blog-seo-aeo `ALL PASS` lines), the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (queued, not connected, or not run). Keep it to 14 lines.
+Report: live URL (or the blocker), PR link, checks run (including the blog-seo-aeo `ALL PASS` lines), the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (posted, not connected, or not run). Keep it to 14 lines.
