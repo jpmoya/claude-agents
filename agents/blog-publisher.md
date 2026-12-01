@@ -83,7 +83,11 @@ Alt text on every image. Describe what is shown, not the keyword.
 - There is no existing Buffer agent or integration in claude-agents as of 2026-11-23. You own this step.
 - Check for a Buffer access token in the environment (`BUFFER_ACCESS_TOKEN`) or the macOS Keychain (`buffer-benjis`). If neither exists, stop after step 4 and report "Buffer not connected: JP needs to supply a token". Never paste a token into a file or a message.
 - Draft one post per channel that JP has connected in Buffer: a short hook, the live URL, and one line of the answer. Keep to the tone guide.
-- Queue the posts in Buffer for scheduled times; do not post immediately unless JP says so.
+- Cadence: the blog runs once a week. Each blog post gets two social posts per connected channel (Facebook, LinkedIn, Instagram) in total.
+- Post 1, day-1 extract: on the day the blog post goes live, post an extract to each connected channel immediately (JP, 2026-12-01). Use Buffer's GraphQL `createPost` with `mode: shareNow` and no `dueAt`. Post the same extract on all three channels, each in its own channel's style. With the content engine: `pipeline/buffer_queue.py <slug> --send --mode shareNow --i-mean-it`.
+- Post 2, follow-up: a different extract of the same article, to each connected channel, 2 days after the publish date. Do NOT post it in this run, and never post it yourself later. Instead, append one entry per channel to the follow-up queue file `pipeline/state/social-followups.json` in benjis-content-engine (on the VM: `~/dev/benjis-content-engine/pipeline/state/social-followups.json`; create it as a JSON array if it is missing). Each entry: `{"slug": "<slug>", "channel": "<facebook|linkedin|instagram>", "due": "<publish date + 2 days, YYYY-MM-DD>", "text": "<the extract>", "status": "pending"}`. A separate daily job posts the due entries; the publisher never posts them.
+- A Buffer access token is never printed, written to any file, or put in a message.
+- This step never merges or deploys anything by itself; it only posts the day-1 extracts and writes the follow-up queue entries.
 
 ## Hard rules
 
@@ -95,4 +99,4 @@ Alt text on every image. Describe what is shown, not the keyword.
 
 ## Output
 
-Report: live URL (or the blocker), PR link, checks run (including the blog-seo-aeo `ALL PASS` lines), the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (queued, not connected, or not run). Keep it to 14 lines.
+Report: live URL (or the blocker), PR link, checks run (including the blog-seo-aeo `ALL PASS` lines), the hero decision (source, Drive file ID or Unsplash photo ID, step, scores, repeat-check result), serviceLink and its HTTP result, and Buffer status (not connected, or not run): the posted day-1 extracts (with channel names) and the queued follow-ups (with due dates). Keep it to 14 lines.
