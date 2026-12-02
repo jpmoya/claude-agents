@@ -1750,9 +1750,9 @@ for f in "$PIPE"/orch-*.held; do
   rk=$(basename "$f" .held); rk=${rk#orch-}; issue=${rk##*-}
   repo=$(repo_dir_current "$(cat "$PIPE/orch-$rk.repo" 2>/dev/null || echo "")")   # #792: old checkout dir names map to the renamed sibling
   [ -n "$repo" ] || continue
+  [ -f "$PIPE/orch-$rk.stopped" ] || [ -f "$PIPE/orch-$rk.done" ] && continue
   # #882: a hold left from before its repo went direct-route is never reminded, resumed, relaunched or retried (no NOTE, no queue file).
   if direct_route_repo "$(repo_slug "$repo")"; then held_direct="$held_direct #$issue"; continue; fi
-  [ -f "$PIPE/orch-$rk.stopped" ] || [ -f "$PIPE/orch-$rk.done" ] && continue
   jp_gate_remind "$rk" "$issue" "$repo"   # #677: one reminder per JP-gate hold
   if [ -f "$PIPE/orch-$rk.startgate" ]; then startgate_resume "$rk" "$issue" "$repo"; continue; fi   # #677: held on a start-gate
   # #796: a run whose repo path is still not a directory after #792's old-name mapping (repo_dir_current) can never resolve its repo name, so its
