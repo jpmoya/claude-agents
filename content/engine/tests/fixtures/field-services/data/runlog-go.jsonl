@@ -1,0 +1,1 @@
+{"date": "2026-12-02", "brand": "field-services", "run": "daily", "queue_id": "fs-seed-01", "slug": "fs-demo-fixture-post", "pr_url": "https://github.com/Benjis-Plants/benjis-field-services/pull/12", "live_url": null, "buffer": "scheduler runs after merge", "holds": [], "result": "pr_opened"}
