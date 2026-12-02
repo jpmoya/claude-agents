@@ -263,7 +263,7 @@ test_cps_refuses_business_intelligence_and_direct_route_repos() {
   cps_issue 20 project-c/Business-Intelligence agent-proposed; cps_comment 20 "**[deployer] DEPLOYED**"
   cps_run project-a/repo-a project-c/Business-Intelligence
   local rc_bi=$CPS_RC err_bi=$CPS_ERR calls_bi; calls_bi=$(grep -c . "$CPS_HOME/gh.log")
-  local dr; dr=$(sed -n 's/^DIRECT_ROUTE_REPOS=("\([^"]*\)").*/\1/p' "$HERE_CPS/../config.sh")   # the repo config.sh names, not a literal here
+  local dr; dr=$(sed -n 's/^DIRECT_ROUTE_REPOS=("\([^"]*\)".*/\1/p' "$HERE_CPS/../config.sh")   # the repo config.sh names (first entry), not a literal here
   [ -n "$dr" ] || { cps_cleanup; fail "could not read DIRECT_ROUTE_REPOS from config.sh"; return 1; }
   cps_run "$dr"
   local rc_dr=$CPS_RC err_dr=$CPS_ERR calls_dr; calls_dr=$(grep -c . "$CPS_HOME/gh.log")

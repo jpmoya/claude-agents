@@ -21,9 +21,27 @@ test_drc_ac1_constant_lists_claude_agents_with_the_pinned_comment() {
   drc_cfg "" 'printf "%s\n" ${DIRECT_ROUTE_REPOS[@]+"${DIRECT_ROUTE_REPOS[@]}"}'
   assert_eq "$DRC_RC" "0" "AC1: config.sh loads (output: $DRC_OUT)" || return 1
   printf '%s\n' "$DRC_OUT" | grep -qxF 'jpmoya/claude-agents' || { fail "AC1: DIRECT_ROUTE_REPOS must contain jpmoya/claude-agents, got [$DRC_OUT]"; return 1; }
+  # #877: a second direct-route repo joins the array; the first one must still be there.
+  printf '%s\n' "$DRC_OUT" | grep -qxF 'Benjis-Plants/benjis-field-services' || { fail "AC1: DIRECT_ROUTE_REPOS must contain Benjis-Plants/benjis-field-services, got [$DRC_OUT]"; return 1; }
   grep -qF -- '# Changed only by an interactive session with subagents — never launcher.sh, agent-go, a goal or the supervisor (#632).' "$RS_DRC/config.sh" \
     || { fail "AC1: config.sh is missing the ticket's comment line on DIRECT_ROUTE_REPOS"; return 1; }
   grep -q '^DIRECT_ROUTE_REPOS=(' "$RS_DRC/config.sh" || { fail "AC1: DIRECT_ROUTE_REPOS is not assigned at top level of config.sh"; return 1; }
+}
+
+# #877: Benjis-Plants/benjis-field-services joins DIRECT_ROUTE_REPOS alongside jpmoya/claude-agents (any case, with a
+# ":path" suffix); unrelated repos still return 1.
+test_drc_ac877_field_services_is_direct_route_alongside_claude_agents() {
+  local r
+  for r in Benjis-Plants/benjis-field-services benjis-plants/BENJIS-FIELD-SERVICES "Benjis-Plants/benjis-field-services:/x"; do
+    drc_cfg "" "direct_route_repo $(printf '%q' "$r")"
+    assert_eq "$DRC_RC" "0" "#877: direct_route_repo $r returns 0 (output: $DRC_OUT)" || return 1
+  done
+  drc_cfg "" 'direct_route_repo jpmoya/claude-agents; a=$?; direct_route_repo Benjis-Plants/benjis-field-services; echo "$a $?"'
+  assert_eq "$DRC_OUT" "0 0" "#877: both direct-route repos return 0 in the same load" || return 1
+  for r in Benjis-Plants/benjis-field-services-fork example-owner/project-a; do
+    drc_cfg "" "direct_route_repo $(printf '%q' "$r")"
+    assert_eq "$DRC_RC" "1" "#877: direct_route_repo [$r] returns 1 (output: $DRC_OUT)" || return 1
+  done
 }
 
 test_drc_ac1_helper_matches_any_case_and_path_suffix_only_for_listed_repos() {
@@ -71,6 +89,7 @@ SCAN_ONLY_REPOS=("JPMoya/Claude-Agents" "example-owner/project-b")'
 
 echo "-- direct-route repos: config (issue #632 AC1)"
 run_test test_drc_ac1_constant_lists_claude_agents_with_the_pinned_comment
+run_test test_drc_ac877_field_services_is_direct_route_alongside_claude_agents
 run_test test_drc_ac1_helper_matches_any_case_and_path_suffix_only_for_listed_repos
 run_test test_drc_helper_works_under_bin_bash_3_2_with_set_u
 run_test test_drc_host_override_cannot_clear_the_list

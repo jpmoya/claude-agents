@@ -162,7 +162,7 @@ CI_QUEUE_METRICS_ENABLED=${CI_QUEUE_METRICS_ENABLED:-1}
 # Direct-route repos (#632): the pipeline never runs them — launcher.sh refuses the launch (exit 2, no --force), the
 # supervisor and the goal machinery ignore their tickets. Set AFTER the host override so no config.local.sh can clear it.
 # Changed only by an interactive session with subagents — never launcher.sh, agent-go, a goal or the supervisor (#632).
-DIRECT_ROUTE_REPOS=("jpmoya/claude-agents")
+DIRECT_ROUTE_REPOS=("jpmoya/claude-agents" "Benjis-Plants/benjis-field-services")
 # direct_route_repo <owner/repo[:path]> -> 0 when the repo is in DIRECT_ROUTE_REPOS, 1 otherwise. Case-insensitive (GitHub
 # owner/repo is); only the part before the first ":" is compared, so a DISPATCH_REPOS-shaped "owner/repo:/path" entry works.
 direct_route_repo() {
