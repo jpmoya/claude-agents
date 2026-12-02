@@ -112,9 +112,15 @@ test_drs_ac5_control_same_harness_dispatches_the_ticket_from_an_app_repo() {
 }
 
 test_drs_supervisor_never_names_the_scan_only_list_outside_the_digest() {
-  # test-scan-only-repos.sh 5d keeps supervisor.sh from reading SCAN_ONLY_REPOS directly; the drop happens in config.sh,
+  # test-scan-only-repos.sh 5d keeps supervisor.sh from reading SCAN_ONLY_REPOS directly; the list drop happens in config.sh,
   # the supervisor only logs DIRECT_ROUTE_DROPPED — pinned here so a later "quick fix" does not move the filter into a step.
-  assert_eq "$(grep -c 'direct_route_drop\|direct_route_repo' "$ORCH_DIR_DRS/supervisor.sh")" "0" "the filter lives in config.sh, not in a supervisor step" || return 1
+  # #882: run state left on disk is not in those lists, so the supervisor calls direct_route_repo in exactly two places: the held
+  # loop and do_launch (the single launch funnel) — test-direct-route-held.sh covers their behaviour.
+  local sup="$ORCH_DIR_DRS/supervisor.sh"
+  assert_eq "$(grep -c 'direct_route_drop' "$sup")" "0" "the list filter lives in config.sh, not in a supervisor step" || return 1
+  assert_eq "$(grep -cE '^ *if direct_route_repo ' "$sup")" "2" "#882: direct_route_repo is called in exactly two places" || return 1
+  assert_contains "$(sed -n '/^do_launch() {/,/^}/p' "$sup")" 'if direct_route_repo "$owner_repo"' "#882: do_launch refuses a direct-route repo" || return 1
+  assert_contains "$(sed -n '/^for f in "\$PIPE"\/orch-\*\.held; do/,/^done/p' "$sup")" 'if direct_route_repo "$(repo_slug "$repo")"' "#882: the held loop skips a direct-route run" || return 1
   assert_eq "$(grep -c 'DIRECT_ROUTE_DROPPED' "$ORCH_DIR_DRS/supervisor.sh")" "1" "the supervisor logs the drops exactly once per tick" || return 1
 }
 
