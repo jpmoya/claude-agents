@@ -431,7 +431,9 @@ including an empty or repeated value, is a 400 with body `bad brand` and no KV w
 | absent or `benjis` | `insights:queue:items` | `insights:queue:state` |
 | any other `<b>` | `insights:queue:<b>:items` | `insights:queue:<b>:state` |
 
-`benjis` (or no brand) behaves exactly as before. The bundled seed fills and backfills the `benjis` queue only:
+`skills/orchestrate/push-insight-queue.sh --brand <b>` pushes a brand's list (seed path from the brand profile's
+`seed_file`; `?brand=<b>` is added only when `<b>` is not `benjis`), and the weekly blog run and blog-writer pass
+`?brand=<b>` on `/next` and `/written`. `benjis` (or no brand) behaves exactly as before. The bundled seed fills and backfills the `benjis` queue only:
 another brand with nothing pushed shows the empty queue and `/next` returns 204. There is no tab or link for
 another brand; its page is reached by query string (`/insights/queue?brand=field-services`), names the brand in
 the heading, and the decide redirect goes back to that URL. An invalid brand and a KV read or write failure on

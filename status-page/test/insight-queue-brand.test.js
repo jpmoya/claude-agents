@@ -17,6 +17,7 @@ import {
   insightQueueKeys,
 } from "../src/insight-queue.js";
 import { SEED_INSIGHT_QUEUE } from "../src/insight-seed.js";
+import { renderInsightQueuePage } from "../src/insight-queue-render.js";
 
 const BASE = "https://status.example.workers.dev";
 const IP = "203.0.113.10";
@@ -366,6 +367,38 @@ describe("field-services: its own keys, benjis untouched", () => {
     const html = await (await call(page("/insights/queue"), env)).text();
     expect(html).not.toContain("brand=");
     expect(html).not.toContain("field-services");
+  });
+});
+
+describe("brand-neutral copy on another brand's page", () => {
+  const EMPTY_VIEW = { pending: [], approved: [], skipped: [] };
+
+  it("the empty state for another brand does not claim the bundled seed fills it", () => {
+    const html = renderInsightQueuePage(EMPTY_VIEW, { totalItems: 0, brand: FS });
+    expect(html).toContain("No insights are queued yet");
+    expect(html).not.toContain("seed-insights.md");
+    expect(html).toContain("push-insight-queue.sh --brand field-services");
+  });
+
+  it("the benjis empty state is unchanged", () => {
+    const html = renderInsightQueuePage(EMPTY_VIEW, { totalItems: 0 });
+    expect(html).toContain(
+      "No insights are queued yet. The seed push (skills/orchestrate/push-insight-queue.sh) fills this list from the content engine's seed-insights.md.",
+    );
+    expect(renderInsightQueuePage(EMPTY_VIEW, { totalItems: 0, brand: "benjis" })).toBe(html);
+  });
+
+  it("another brand's pending cards label the angle without the benjis brand word", async () => {
+    const env = makeEnv();
+    await call(bearer(`/insights/queue/push?brand=${FS}`, { method: "POST", body: FS_PUSH }), env);
+    const html = await (await call(page(`/insights/queue?brand=${FS}`), env)).text();
+    expect(html).toContain('<p class="queue-label">Angle</p>');
+    expect(html).not.toMatch(/benji/i);
+  });
+
+  it("benjis pending cards keep \"Benji's angle\"", async () => {
+    const html = await (await call(page("/insights/queue"), benjisEnv())).text();
+    expect(html).toContain(`<p class="queue-label">Benji's angle</p>`);
   });
 });
 

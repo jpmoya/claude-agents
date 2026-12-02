@@ -3,6 +3,8 @@ name: content-engine
 # Blog content engine (#873): every brand profile under content/brands (enabled or not) is validated, its dry-runs
 # are diffed against tests/golden/<brand>, the no-brand-word grep runs, and the unit tests run. Hermetic: no
 # network calls from the tests, no secrets, no sibling clones (fixtures build their own site repos).
+# The dry-runs include each brand's insights-queue push (push-insight-queue.sh, benjis and --brand field-services,
+# #874); a status-page insight-queue change re-runs them because the push and the Worker share the brand contract.
 on:
   pull_request:
     paths:
@@ -10,6 +12,7 @@ on:
       - 'agents/blog-*.md'
       - 'skills/blog-seo-aeo/**'
       - 'skills/orchestrate/push-insight-queue.sh'
+      - 'status-page/src/insight*'
       - '.github/workflows/content-engine.yml'
   workflow_dispatch:
 
@@ -38,7 +41,7 @@ jobs:
         run: content/engine/tests/ci.sh profiles
       - name: No ~/scripts paths, no brand word in the engine, agents or checker
         run: content/engine/tests/ci.sh grep
-      - name: Dry-runs against goldens (every profile)
+      - name: Dry-runs against goldens (every profile, including each brand's insights-queue push dry-run)
         run: content/engine/tests/ci.sh dry-runs
       - name: Unit tests
         run: content/engine/tests/ci.sh unit

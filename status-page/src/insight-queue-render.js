@@ -75,7 +75,7 @@ function renderPendingCard(item, brand) {
     ${renderQuestionAndTakeaway(item)}
     <p class="queue-label">Evidence</p>
     ${renderEvidence(item.evidence)}
-    <p class="queue-label">Benji's angle</p>
+    <p class="queue-label">${brand === DEFAULT_INSIGHT_BRAND ? "Benji's angle" : "Angle"}</p>
     <p class="queue-angle">${esc(item.angle)}</p>
     <div class="queue-actions">
       ${renderDecideForm(item.id, "approve", "Approve", { primary: true, brand })}
@@ -115,7 +115,12 @@ function renderSkippedItem(item, brand) {
 export function renderInsightQueuePage(view, { totalItems = 0, brand = DEFAULT_INSIGHT_BRAND } = {}) {
   let body;
   if (totalItems === 0) {
-    body = `<section class="group"><p class="empty">No insights are queued yet. The seed push (skills/orchestrate/push-insight-queue.sh) fills this list from the content engine's seed-insights.md.</p></section>`;
+    // Only the default brand has a bundled seed; another brand's list is filled by its own push.
+    const fill =
+      brand === DEFAULT_INSIGHT_BRAND
+        ? "The seed push (skills/orchestrate/push-insight-queue.sh) fills this list from the content engine's seed-insights.md."
+        : `Nothing has been pushed for this brand yet. Run skills/orchestrate/push-insight-queue.sh --brand ${esc(brand)} to fill it from the brand profile's seed file.`;
+    body = `<section class="group"><p class="empty">No insights are queued yet. ${fill}</p></section>`;
   } else {
     const pending = view.pending.length
       ? view.pending.map((item) => renderPendingCard(item, brand)).join("")
