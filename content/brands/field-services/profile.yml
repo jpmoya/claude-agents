@@ -1,6 +1,7 @@
-# Brand profile for CrewHero (the field service software, https://gocrewhero.com; company Crew Hero Inc.). The
-# directory and brand key stay `field-services`. Disabled: cron skips it until JP enables it (public accounts,
-# possible Buffer seat cost). Read only through content/engine/profile.py.
+# Brand profile for CrewHero (the field service software, https://gocrewhero.com; company Crew Hero Inc., per the
+# site's docs/legal/privacy-policy.md and terms-of-service.md). The directory and brand key stay `field-services`.
+# Disabled: cron skips it until JP enables it (public accounts, possible Buffer seat cost). Read only through
+# content/engine/profile.py.
 brand: field-services
 enabled: false
 display_name: "CrewHero"

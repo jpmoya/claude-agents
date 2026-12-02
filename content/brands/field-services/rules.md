@@ -19,8 +19,9 @@ company on the software.
 - Confident, warm, practical; short plain sentences. State what the product does plainly. No hype and no stock SaaS
   superlatives ("best-in-class", "revolutionary", "game-changing").
 - Dry, understated humour is allowed in objection-handling copy, never about the customer.
-- The credibility line is the fact that it was built running a real plant care business: "we run our own company on
-  it". Let that do the work instead of adjectives.
+- The credibility line is the fact that it was built running a real plant care business and is "in daily production
+  use on that business's own sales, operations and technician teams" (gocrewhero.com/llms.txt). Let that do the work
+  instead of adjectives.
 
 ## Vocabulary
 
@@ -31,9 +32,9 @@ company on the software.
 
 ## Claims
 
-- Proof allowed: built running a real plant care business, "we run our own company on it" (every sales rep, every
-  ops manager, every technician, every week). No customer logos, customer names, testimonials or metrics until JP
-  clears them.
+- Proof allowed: built running a real plant care business, "in daily production use on that business's own sales,
+  operations and technician teams" (every sales rep, every ops manager, every technician, every week). No customer
+  logos, customer names, testimonials or metrics until JP clears them.
 - No dollar figures, prices or ROI numbers. No speed, guarantee, certification or compliance claims.
 - Never name a competitor unfavourably; compare on what the product does, from public sources only.
 

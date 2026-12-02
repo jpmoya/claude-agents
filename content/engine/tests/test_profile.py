@@ -86,7 +86,7 @@ class ProfileTests(EngineCase):
                        "Toronto-neutral", "client names", "no prices"):
             self.assertIn(needle.lower(), b.lower(), needle)
         f = (BRANDS / "field-services/rules.md").read_text()
-        for needle in ("visit", "never \"job\"", "we run our own company on it", "logos", "dollar figures", "addresses"):
+        for needle in ("visit", "never \"job\"", "in daily production use", "logos", "dollar figures", "addresses"):
             self.assertIn(needle.lower(), f.lower(), needle)
 
     def test_missing_domain_exits_2_naming_the_field(self):
