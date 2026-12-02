@@ -1,0 +1,88 @@
+# Brand profile for benjis.com. Read only through content/engine/profile.py (validated there; every field
+# below is required). Values are the ones the engine used before it was versioned (issue #873).
+brand: benjis
+enabled: true
+display_name: "Benji's"
+# how the social-copy prompt introduces the brand
+about: "Benji's Plants (office plant service, Toronto)"
+
+site:
+  repo: Benjis-Plants/benjis-newwebsite
+  clone: ~/dev/benjis-newwebsite
+  posts_dir: content/blog
+  images_dir: public/images/blog
+domain: https://www.benjis.com
+blog_path: /blog
+
+timezones:
+  cadence: America/Toronto      # weekly gate and the social scheduler's daily gate
+  post_date: America/Vancouver  # frontmatter `date` and the checker's "today"
+  social: Europe/Madrid         # Buffer slot times
+
+cadence:
+  weekday: 1                    # ISO weekday, 1 = Monday
+  hour: 9                       # local hour in timezones.cadence
+  min_days_between_posts: 6     # no post if one was published in the last 6 days
+
+state:
+  dir: ~/dev/benjis-content-engine/pipeline/state
+  run_log: daily-autopublish-log.jsonl
+  social: scheduled-social.json
+logs:
+  dir: ~/logs/blog-autopublish
+content_engine_dir: ~/dev/benjis-content-engine
+
+# relative to ~/dev (where the weekly run's agents work)
+tone_file: benjis-content-engine/docs/brand/tone-of-voice.md
+seed_file: benjis-content-engine/docs/research/seed-insights.md
+site_rules_file: benjis-newwebsite/.claude/rules/blog-content.md
+
+buffer:
+  # pinned: the id `organizations[0]` resolved to on 2026-12-02 (the account's only organisation then)
+  organization_id: "69e0c970557c8f7d44a05e8b"
+  token_keychain: buffer-benjis
+  token_file: ~/.config/blog-pipeline/buffer.token
+  channels:
+    - service: facebook
+    - service: linkedin
+    - service: instagram
+      requires_image: true      # Instagram rejects text-only posts: the hero image is attached
+  slots:
+    time: "16:00"               # local time in timezones.social
+    extract_1_days_after_go_live: 1
+    extract_2_weekday: 5        # ISO weekday: extract 2 is the first Friday strictly after extract 1
+
+cta:
+  text_pattern: "Talk to Benji's about [^\\]]+ →"
+  label: "Talk to Benji's about [service] →"
+
+alt_text:
+  banned_words: ["benji's", "benjis", "our", "toronto", "vancouver"]
+
+photos:
+  drive_folder_id: 1LjioGV48XSVPXTtvBET3-fZyCHsISPzg
+  hero: brand-photos-first
+  stock_policy: unsplash-fallback
+  stock_max_quarter_share: 0.40   # stock only while under 40% of the quarter's posts
+  relevance:
+    own_photo_service_post: 0.60
+    own_photo_other_post: 0.70
+    stock: 0.75
+
+# live pages a post may name as serviceLink (last checked 2026-11-28; the publisher re-checks each live)
+service_links:
+  - /services/plant-maintenance
+  - /services/plant-design
+  - /services/seasonal
+  - /plant-installation
+  - /plant-maintenance-team
+  - /office-plant-rental
+  - /design
+  - /biophilic-design
+  - /green-walls-toronto
+  - /artificial-plants-toronto
+  - /why-plants
+fallback_link: /contact
+
+user_agent: benjis-content-engine
+held_review_posts: 0

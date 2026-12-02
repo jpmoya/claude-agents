@@ -1,0 +1,7 @@
+{"organizations": [{"id": "69e0c970557c8f7d44a05e8b"}],
+ "channels": [
+  {"id": "ch-fb", "service": "facebook", "name": "Fixture Facebook page", "isDisconnected": false, "isLocked": false},
+  {"id": "ch-li", "service": "linkedin", "name": "Fixture LinkedIn page", "isDisconnected": false, "isLocked": false},
+  {"id": "ch-ig", "service": "instagram", "name": "Fixture Instagram", "isDisconnected": false, "isLocked": false}],
+ "posts": [
+  {"id": "bp-old-1", "status": "sent", "dueAt": "2026-11-26T15:00:00Z", "channelService": "facebook", "text": "Low light is not no light. https://www.benjis.com/blog/best-low-light-office-plants"}]}

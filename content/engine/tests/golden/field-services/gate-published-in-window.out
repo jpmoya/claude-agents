@@ -1,0 +1,4 @@
+profile field-services disabled: cron skips it
+note: git fetch failed, using local origin/main
+gate closed: a post was published on 2026-12-07 (window 2026-12-03..2026-12-09)
+exit=0

@@ -1,0 +1,24 @@
+PASS  C1 title 20-60 chars  [42: Why Office Plants Get Brown Tips in Winter]
+PASS  C2 description 150-160 chars  [156]
+PASS  C3 4-6 H2 sections  [6]
+PASS  C4 every H2 is a question
+PASS  C5 at most one em/en dash in the file  [0]
+PASS  C6 closing CTA 'Talk to Benji's about X →' links an internal path  [/services/plant-maintenance]
+PASS  C7 at least one internal link besides the CTA  [/plant-maintenance /services/plant-maintenance]
+PASS  F1 frontmatter has title
+PASS  F1 frontmatter has description
+PASS  F1 frontmatter has date
+PASS  F1 frontmatter has category
+PASS  F1 frontmatter has author
+PASS  F1 frontmatter has featuredImage
+PASS  F2 date is today or earlier (Vancouver)  [2026-11-23]
+PASS  F3 dateModified set, >= date, <= today  [2026-11-30]
+PASS  F4 featuredImage file exists under public/  [/images/blog/winter-dry-air-office-plants.jpg]
+PASS  F5 featuredImageAlt 20-150 chars  [124]
+PASS  F6 alt text names no brand, client, city or 'our'  [Double-height office lounge with arched windows, a fiddle-leaf fig in a black planter and small potted plants on café tables]
+PASS  F7 shortAnswer is 2-3 sentences, <= 320 chars  [2 sentences, 243 chars]
+PASS  F8 faq has 2-3 items  [3]
+PASS  F9 every faq question ends in '?' and has an answer
+PASS  F10 no em/en dash in frontmatter text
+ALL PASS (22 checks, static only: rerun with --base-url for rendered checks)
+exit=0

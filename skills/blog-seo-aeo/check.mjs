@@ -1,18 +1,22 @@
 #!/usr/bin/env node
-// SEO/AEO/GEO checker for one Benji's blog post. Read-only: it never edits a file.
-// Usage: node check.mjs <site-dir> <slug> [--base-url http://localhost:3000] [--live]
+// SEO/AEO/GEO checker for one blog post of one brand profile. Read-only: it never edits a file.
+// Usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--base-url http://localhost:3000] [--live]
+//   the brand profile (content/engine/profile.py <b>; default content/brands/DEFAULT) gives the domain, blog path,
+//   posts dir, CTA pattern, banned alt-text words, sitemap URL and the post-date timezone;
 //   static checks always run (frontmatter, copy, files);
 //   --base-url adds rendered checks (canonical, social tags, JSON-LD, robots.txt, llms.txt, sitemap);
-//   --live curls every internal link on https://www.benjis.com (200, no redirect).
+//   --live curls every internal link on the profile's domain (200, no redirect).
 // Exit 0 = every check passed, 1 = at least one FAIL, 2 = usage/tooling error.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const [siteDir, slug] = args;
-if (!siteDir || !slug) {
-  console.error("usage: node check.mjs <site-dir> <slug> [--base-url URL] [--live]");
+if (!siteDir || !slug || siteDir.startsWith("--") || slug.startsWith("--")) {
+  console.error("usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--base-url URL] [--live]");
   process.exit(2);
 }
 const opt = (name) => {
@@ -21,7 +25,33 @@ const opt = (name) => {
 };
 const baseUrl = opt("--base-url")?.replace(/\/$/, "");
 const live = args.includes("--live");
-const SITE = "https://www.benjis.com";
+
+function loadProfile() {
+  const file = opt("--profile-json");
+  if (file) return JSON.parse(fs.readFileSync(file, "utf8"));
+  const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../content/engine/profile.py");
+  const brand = opt("--brand");
+  const r = spawnSync("python3", ["-I", engine, ...(brand ? [brand] : [])], { encoding: "utf8" });
+  if (r.status !== 0) {
+    console.error(`cannot load the brand profile: ${(r.stderr || r.error?.message || "").trim()}`);
+    process.exit(2);
+  }
+  return JSON.parse(r.stdout);
+}
+let P;
+try {
+  P = loadProfile();
+} catch (e) {
+  console.error(`cannot load the brand profile: ${e.message}`);
+  process.exit(2);
+}
+const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SITE = P.domain;
+const BLOG = P.blog_path === "/" ? "" : P.blog_path;
+const SITEMAP = P.derived?.sitemap_url || `${SITE}/sitemap.xml`;
+const IMAGES = reEscape(P.derived?.images_url_path || "/images/blog");
+const POST_TZ = P.timezones.post_date;
+const POST_TZ_LABEL = POST_TZ.split("/").pop().replace(/_/g, " ");
 const SEARCH_BOTS = ["*", "Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Claude-SearchBot", "Claude-User"];
 
 const results = [];
@@ -36,14 +66,14 @@ try {
   process.exit(2);
 }
 
-const file = path.join(siteDir, "content/blog", `${slug}.mdx`);
+const file = path.join(siteDir, P.site.posts_dir, `${slug}.mdx`);
 if (!fs.existsSync(file)) {
   console.error(`no post at ${file}`);
   process.exit(2);
 }
 const raw = fs.readFileSync(file, "utf8");
 const { data: fm, content: body } = matter(raw);
-const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+const today = new Date().toLocaleDateString("en-CA", { timeZone: POST_TZ });
 const sentences = (s) => (s || "").split(/(?<=[.!?])\s+/).filter((x) => x.trim()).length;
 
 // --- Copy ---------------------------------------------------------------------------------------
@@ -57,8 +87,10 @@ const notQuestions = h2s.filter((h) => !h.endsWith("?"));
 check("C4 every H2 is a question", notQuestions.length === 0, notQuestions.join(" | "));
 const dashes = (raw.match(/[—–]/g) || []).length;
 check("C5 at most one em/en dash in the file", dashes <= 1, `${dashes}`);
-const cta = body.match(/\[Talk to Benji's about [^\]]+ →\]\((\/[^)\s]+)\)/);
-check("C6 closing CTA 'Talk to Benji's about X →' links an internal path", cta, cta ? cta[1] : "missing");
+const ctaPath = P.cta.path;
+const cta = body.match(new RegExp(`\\[${P.cta.text_pattern}\\]\\((${ctaPath ? reEscape(ctaPath) : "\\/[^)\\s]+"})\\)`));
+const ctaLabel = P.cta.label.replace(/\[[^\]]*\]/g, "X");
+check(`C6 closing CTA '${ctaLabel}' links ${ctaPath || "an internal path"}`, cta, cta ? cta[1] : "missing");
 const internal = [...new Set([...body.matchAll(/\]\((\/[^)\s#]*)/g)].map((m) => m[1]))];
 check("C7 at least one internal link besides the CTA", internal.filter((p) => !cta || p !== cta[1]).length >= 1, internal.join(" "));
 
@@ -68,13 +100,14 @@ for (const k of ["title", "description", "date", "category", "author", "featured
 }
 const date = String(fm.date || "");
 const modified = String(fm.dateModified || "");
-check("F2 date is today or earlier (Vancouver)", date && date <= today, date);
+check(`F2 date is today or earlier (${POST_TZ_LABEL})`, date && date <= today, date);
 check("F3 dateModified set, >= date, <= today", modified && modified >= date && modified <= today, modified || "missing");
 const img = String(fm.featuredImage || "");
 check("F4 featuredImage file exists under public/", img && fs.existsSync(path.join(siteDir, "public", img)), img);
 const alt = String(fm.featuredImageAlt || "");
 check("F5 featuredImageAlt 20-150 chars", alt.length >= 20 && alt.length <= 150, `${alt.length}`);
-check("F6 alt text names no brand, client, city or 'our'", alt && !/\b(benji'?s|our|toronto|vancouver)\b/i.test(alt), alt);
+const banned = new RegExp(`\\b(${P.alt_text.banned_words.map(reEscape).join("|")})\\b`, "i");
+check("F6 alt text names no brand, client, city or 'our'", alt && !banned.test(alt), alt);
 const sa = String(fm.shortAnswer || "");
 check("F7 shortAnswer is 2-3 sentences, <= 320 chars", sentences(sa) >= 2 && sentences(sa) <= 3 && sa.length <= 320, `${sentences(sa)} sentences, ${sa.length} chars`);
 const faq = Array.isArray(fm.faq) ? fm.faq : [];
@@ -115,12 +148,12 @@ function robotsGroups(txt) {
 }
 
 async function rendered() {
-  const url = `${SITE}/blog/${slug}`;
-  const page = await get(`${baseUrl}/blog/${slug}`);
+  const url = `${SITE}${BLOG}/${slug}`;
+  const page = await get(`${baseUrl}${BLOG}/${slug}`);
   check("R1 post page returns 200", page.status === 200, `${page.status}`);
   const html = page.text;
   const canon = (html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]*)"/i) || [])[1];
-  check("R2 canonical is https://www.benjis.com/blog/<slug>", canon === url, canon || "missing");
+  check(`R2 canonical is ${SITE}${BLOG}/<slug>`, canon === url, canon || "missing");
   check("R3 og:url matches canonical", meta(html, "property", "og:url") === url, meta(html, "property", "og:url"));
   check("R4 og:type article", meta(html, "property", "og:type") === "article");
   const ogImg = meta(html, "property", "og:image");
@@ -144,18 +177,18 @@ async function rendered() {
   check("R13 Organization node", byType("Organization"));
   const faqNode = byType("FAQPage");
   check("R14 FAQPage has one Question per faq item", faqNode && faqNode.mainEntity?.length === faq.length, `${faqNode?.mainEntity?.length ?? 0} vs ${faq.length}`);
-  check("R15 hero <img> alt equals featuredImageAlt", decode((html.match(/<img[^>]*src="[^"]*\/images\/blog\/[^"]*"[^>]*alt="([^"]*)"/) || html.match(/<img[^>]*alt="([^"]*)"[^>]*src="[^"]*\/images\/blog\//) || [])[1]) === alt);
+  check("R15 hero <img> alt equals featuredImageAlt", decode((html.match(new RegExp(`<img[^>]*src="[^"]*${IMAGES}/[^"]*"[^>]*alt="([^"]*)"`)) || html.match(new RegExp(`<img[^>]*alt="([^"]*)"[^>]*src="[^"]*${IMAGES}/`)) || [])[1]) === alt);
   check("R16 short answer rendered on the page", sa && html.includes("Short answer"));
 
   const robots = await get(`${baseUrl}/robots.txt`);
   const groups = robotsGroups(robots.text);
   const blocked = SEARCH_BOTS.filter((bot) => groups.some((g) => g.agents.some((a) => a.toLowerCase() === bot.toLowerCase()) && g.disallow.includes("/")));
   check("R17 robots.txt blocks no search/answer bot or '*' from /", robots.status === 200 && blocked.length === 0, blocked.join(" "));
-  check("R18 robots.txt points to the sitemap", /Sitemap:\s*https:\/\/www\.benjis\.com\/sitemap\.xml/i.test(robots.text));
+  check(`R18 robots.txt points to ${SITEMAP}`, new RegExp(`Sitemap:\\s*${reEscape(SITEMAP)}`, "i").test(robots.text));
   const llms = await get(`${baseUrl}/llms.txt`);
-  check("R19 llms.txt lists the post", llms.status === 200 && llms.text.includes(`/blog/${slug})`));
+  check("R19 llms.txt lists the post", llms.status === 200 && llms.text.includes(`${BLOG}/${slug})`));
   const sm = await get(`${baseUrl}/sitemap.xml`);
-  const entry = (sm.text.match(new RegExp(`<url>(?:(?!</url>)[\\s\\S])*?/blog/${slug}</loc>[\\s\\S]*?</url>`)) || [])[0] || "";
+  const entry = (sm.text.match(new RegExp(`<url>(?:(?!</url>)[\\s\\S])*?${reEscape(BLOG)}/${slug}</loc>[\\s\\S]*?</url>`)) || [])[0] || "";
   check("R20 sitemap lists the post with lastmod = dateModified", entry.includes(`<lastmod>${modified}`), (entry.match(/<lastmod>([^<]*)/) || [])[1] || "missing");
 }
 

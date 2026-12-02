@@ -1,22 +1,24 @@
 ---
 name: blog-seo-aeo
-description: SEO, AEO and GEO pass for one Benji's blog post in benjis-newwebsite (content/blog/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Never adds a fact that is not in the post or its sources.
+description: SEO, AEO and GEO pass for one blog post of one brand profile (the profile's site repo, <posts_dir>/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Never adds a fact that is not in the post or its sources.
 ---
 
 # Blog SEO / AEO / GEO pass
 
 One post at a time. The checker is read-only. You make the edits, then rerun it until every line says PASS.
 
+The brand profile (`content/engine/profile.py <brand>` in the claude-agents checkout) gives the checker its domain, blog path, posts dir, CTA pattern (C6), banned alt-text words (F6), sitemap URL (R18) and the post-date timezone (F2). Pass `--brand <brand>` (default: the profile named in `content/brands/DEFAULT`) or `--profile-json <file>`.
+
 ```
-node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>                                  # phase A: static
-node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --base-url http://localhost:3000 --live   # phase B: rendered + live links
+node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand>                                  # phase A: static
+node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:3000 --live   # phase B: rendered + live links
 ```
 
 Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a usage or tooling error, such as running `npm ci` first.
 
 ## Ground rule: no new facts
 
-`shortAnswer`, FAQ answers, H2 lead sentences and alt text may only restate what is already in the post body or in its listed sources. Keep every caveat the body gives, such as study limits, "one possible cause" or "care is optional". If a check can only pass by adding a claim, leave the check failing and report it. All of `.claude/rules/blog-content.md` in the site repo still applies, including no prices, no speed promises, no client names and no UV or fire claims.
+`shortAnswer`, FAQ answers, H2 lead sentences and alt text may only restate what is already in the post body or in its listed sources. Keep every caveat the body gives, such as study limits, "one possible cause" or "care is optional". If a check can only pass by adding a claim, leave the check failing and report it. All of the site rules (profile `site_rules_file`) and the brand's rules.md still apply, including no prices, no speed promises and no client names.
 
 ## Phase A: copy and frontmatter (publisher Step 1)
 
@@ -32,30 +34,30 @@ Each of these has a check ID in check.mjs.
 - C4: Every H2 is a question.
   - Its first sentence answers that question directly, for example "Yes.", "Because…" or the number. This part is judgment.
 - C5: The whole file has at most one em or en dash. Replace the others with a full stop or a comma.
-- C6: The post ends with a closing line `[Talk to Benji's about <service> →](/<path>)`.
+- C6: The post ends with a closing line in the profile's `cta.label` style matching `cta.text_pattern`, linking an internal path (exactly `cta.path` when the profile sets one).
 - C7: The post has at least one internal link besides the CTA.
 
 **Frontmatter that feeds the schema** (the template reads these keys)
 
 - F1: The required keys are present: `title`, `description`, `date`, `category`, `author` and `featuredImage`.
-- F2: `date` is today or earlier, in the Vancouver timezone.
+- F2: `date` is today or earlier, in the profile's `timezones.post_date`.
 - F3: `dateModified` is set, at least `date` and at most today.
   - It drives the sitemap `lastmod`, Article `dateModified` and `article:modified_time`.
   - Bump it on every substantive edit.
 - F4: The `featuredImage` file exists. Hero rules stay in blog-publisher Step 2, and a hero is required.
-- F5 and F6: `featuredImageAlt` is 20 to 150 characters and describes what the photo shows. It never mentions Benji's, a client, Toronto, Vancouver or "our". Write it after the hero is chosen.
+- F5 and F6: `featuredImageAlt` is 20 to 150 characters and describes what the photo shows. It never contains a word from the profile's `alt_text.banned_words`. Write it after the hero is chosen.
 - F7: `shortAnswer` is 2 or 3 sentences and at most 320 characters. It answers the post's main buyer question and is rendered at the top of the page and in llms.txt.
 - F8 and F9: `faq` has 2 or 3 items. Every question ends in `?` and every answer comes from the body. This feeds FAQPage JSON-LD and the visible FAQ.
 - F10: There are no em or en dashes in frontmatter text.
 
 ## Phase B: rendered output (publisher Step 3, after the hero and the build)
 
-Run `npm ci && npm run build && npm start` in the post branch's worktree. `npm ci` is required because a worktree otherwise picks up the parent checkout's stale `node_modules`, then run the checker with `--base-url`. Pass `--live` too so it curls every internal link on www.
+Run `npm ci && npm run build && npm start` in the post branch's worktree. `npm ci` is required because a worktree otherwise picks up the parent checkout's stale `node_modules`, then run the checker with `--base-url`. Pass `--live` too so it curls every internal link on the profile's `domain`.
 
 **Template, checked per post**
 
 - R1: The page returns 200.
-- R2: The canonical is `https://www.benjis.com/blog/<slug>`.
+- R2: The canonical is `<domain><blog_path>/<slug>`.
 - R3 to R7:
   - `og:url` equals the canonical.
   - `og:type` is `article`.
@@ -75,11 +77,11 @@ Run `npm ci && npm run build && npm start` in the post branch's worktree. `npm c
 
 - R17: robots.txt does not disallow `/` for `*` or for any search or answer bot. The bots checked are Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot and Claude-User.
   - Training-only crawlers are a separate decision: GPTBot, ClaudeBot, CCBot, Applebot-Extended, Meta-ExternalAgent, Bytespider and cohere-training-data-crawler.
-  - Their disallows live in benjis-newwebsite PR #62 (training-crawler block, terms clause), held for counsel review. Do not add or remove them in a post PR.
-- R18: robots.txt points to `https://www.benjis.com/sitemap.xml`.
+  - Their disallows are a site decision (for one site they sit in a PR held for counsel review). Do not add or remove them in a post PR.
+- R18: robots.txt points to `<domain>/sitemap.xml`.
 - R19: llms.txt lists the post. Its "Recent guides" section has the 10 newest posts with their `shortAnswer`.
 - R20: sitemap.xml lists the post with `lastmod` equal to `dateModified`.
-- L1: Every internal link in the body returns 200 on www with no redirect.
+- L1: Every internal link in the body returns 200 on the profile's `domain` with no redirect.
 
 ## When a template or site check fails
 
