@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Daily Buffer scheduler for Benji's blog posts (cron 13:00 and 14:00 UTC; gates on 09:xx America/Toronto).
+"""Daily Buffer scheduler for ONE brand profile's blog posts (cron 13:00 and 14:00 UTC via run-all.sh social; gates on
+the profile's cadence.hour in timezones.cadence).
 
+Brand values (site repo and clone, domain, blog path, posts/images dirs, timezones, channels, slots, Buffer
+organisation, state and log paths, User-Agent) come from the brand profile: --brand <b>, default content/brands/DEFAULT,
+loaded by profile.py.
 Rules: claude-agents agents/blog-publisher.md Step 5 as changed by JP, 2026-12-01 (fully automated: no human merge).
-The weekly Monday run opens the blog PR, waits for green CI, merges it (blog_merge_and_verify.py) and confirms the post
-is live. This script then schedules, per channel (Facebook, LinkedIn, Instagram), two posts from the LIVE POST itself:
-extract 1 on go-live day + 1, extract 2 on the first Friday strictly after extract 1's date, both at 16:00
-Europe/Madrid, sent to Buffer as customScheduled with an explicit UTC dueAt. Nothing else posts to Buffer.
+The weekly run opens the blog PR, waits for green CI, merges it (blog_merge_and_verify.py) and confirms the post
+is live. This script then schedules, per channel in the profile's buffer.channels, two posts from the LIVE POST itself:
+extract 1 on go-live day + buffer.slots.extract_1_days_after_go_live, extract 2 on the first buffer.slots.extract_2_weekday
+strictly after extract 1's date, both at buffer.slots.time in timezones.social, sent to Buffer as customScheduled with
+an explicit UTC dueAt. Nothing else posts to Buffer.
 
-Candidates: merged PRs of Benjis-Plants/benjis-newwebsite whose head branch is blog/<slug>, merged within the last
-WINDOW_DAYS days and on or after AUTO_FROM, and that ADDED content/blog/<slug>.mdx (edit, link-fix and backfill PRs
+Candidates: merged PRs of the profile's site repo whose head branch is blog/<slug>, merged within the last
+WINDOW_DAYS days and on or after AUTO_FROM, and that ADDED <posts_dir>/<slug>.mdx (edit, link-fix and backfill PRs
 are not new posts and are ignored). Posts merged before AUTO_FROM were handled by hand and are never touched.
-Per-channel copy: for each extract, ONE `claude -p` call (no tools, no retry) gets the live article and writes a
-Facebook, a LinkedIn and an Instagram text from the same span (extract 1: title, short answer and intro; extract 2:
+Per-channel copy: for each extract, ONE `claude -p` call (no tools, no retry) gets the live article and writes one text
+per wanted channel from the same span (extract 1: title, short answer and intro; extract 2:
 first FAQ and its section). Each text is validated (real article sentence quoted or closely paraphrased, every number
 in the article, no price/ROI/speed/certification/medical-claim wording, per-channel shape); the live URL is appended
 by this script, never by the model. A channel whose copy fails (CLI error, bad JSON, validation) falls back to the old
@@ -19,22 +24,30 @@ template text for that channel and the reason is logged. The chosen text is stor
 copySource claude|template) BEFORE the Buffer call, so a re-run schedules the same text and never regenerates; only
 rows holding a bufferPostId count as scheduled. No drafts file, no review.
 
-Go-live day = PR mergedAt on the Europe/Madrid calendar, and the live URL must return 200 and be listed on /blog. A
-dueAt already in the past is reported and skipped (that extract only). Idempotent per slug, channel and extract: an
-extract counts as scheduled if Buffer (all of scheduled/sending/sent/needs_approval/draft posts, paged) or
-pipeline/state/scheduled-social.json holds a post for this slug (slug or its URL in the text) on that channel with that
-extract's dueAt date.
+Go-live day = PR mergedAt on the timezones.social calendar, and the live URL must return 200 and be listed on the blog
+index. A dueAt already in the past is reported and skipped (that extract only). Idempotent per brand, slug, channel and
+extract: an extract counts as scheduled if Buffer (all of scheduled/sending/sent/needs_approval/draft posts of the pinned
+organisation, paged) holds a post for this slug (slug or its URL in the text) on that channel with that extract's dueAt
+date, or the state file (<state.dir>/<state.social>) holds a row with a bufferPostId for this brand, slug, channel and
+extract (a row with no "brand" belongs to the default brand; a row with no "extract" matches on its dueAt date).
+New rows carry "brand".
 
-Instagram needs the hero image: https://www.benjis.com/images/blog/<slug>.jpg must return 200 and image/*.
+Buffer organisation: buffer.organization_id from the profile, never the account's first organisation. If it is null or
+not on the account: "BUFFER BLOCKED: organization <id> not on the account", nothing written, exit 0.
 
-The Buffer token is read from ~/.config/blog-pipeline/buffer.token inside this script only; never printed or logged.
+A channel with requires_image: true (Instagram) needs the hero image: <domain>/<images path>/<slug>.jpg must return
+200 and image/*.
 
---no-gate: skip the 09:xx Toronto gate (the Monday run calls this right after the post is confirmed live).
+The Buffer token is read from the profile's buffer.token_file inside this script only; never printed or logged.
+Errors (Buffer BLOCKED, an unexpected exception) are reported through report_error.py (not in dry-run).
+
+--no-gate: skip the cadence-hour gate (the weekly run calls this right after the post is confirmed live).
 --dry-run: nothing is written to Buffer or to any state file (the write call is unreachable); prints what would happen.
-  Dry-run only overrides (ignored otherwise): SCHED_NOW="YYYY-MM-DD HH:MM" (Toronto), SCHED_PRS_FILE (JSON list as
-  returned by gh pr list, each item optionally with "files": [{"filename", "status"}]), SCHED_POSTS_DIR (dir of
+  Dry-run only overrides (ignored otherwise): SCHED_NOW="YYYY-MM-DD HH:MM" (cadence local time), SCHED_PRS_FILE (JSON
+  list as returned by gh pr list, each item optionally with "files": [{"filename", "status"}]), SCHED_POSTS_DIR (dir of
   <slug>.mdx), SCHED_STATE_FILE, SCHED_HTTP_FILE (JSON {url: [status, content-type]}, unlisted URLs count as 404),
-  SCHED_BUFFER_FILE (JSON {"channels": [...], "posts": [...]}; skips the token and network).
+  SCHED_BUFFER_FILE (JSON {"organizations": [{"id", "channels"?, "posts"?}], "channels": [...], "posts": [...]}; an
+  organisation without its own channels/posts uses the top-level ones; skips the token and network).
 """
 import json, os, re, shutil, subprocess, sys, tempfile, urllib.request, urllib.error
 import yaml
@@ -43,20 +56,23 @@ from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-TORONTO, MADRID, UTC = ZoneInfo("America/Toronto"), ZoneInfo("Europe/Madrid"), ZoneInfo("UTC")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import profile as brand_profile  # noqa: E402  (content/engine/profile.py, not the stdlib profiler)
+
+UTC = ZoneInfo("UTC")
 HOME = Path.home()
-REPO = "Benjis-Plants/benjis-newwebsite"
-SITE = "https://www.benjis.com"
 WINDOW_DAYS = 14
 AUTO_FROM = datetime(2026, 12, 1, tzinfo=timezone.utc)  # posts merged before this had their social handled by hand
-SITE_CLONE = HOME / "dev/benjis-newwebsite"
 LIMITS = {"facebook": 5000, "linkedin": 3000, "instagram": 2200}
-CHANNELS_WANTED = ("facebook", "linkedin", "instagram")
 CLAUDE_TIMEOUT = 240
-ENGINE = HOME / "dev/benjis-content-engine/pipeline/state"
-LOG = HOME / "logs/blog-autopublish/social-scheduler.log"
-TOKEN_FILE = HOME / ".config/blog-pipeline/buffer.token"
 API = "https://api.buffer.com/graphql"
+# Set from the brand profile by configure(): brand, site, timezones, channels, slots, organisation, paths.
+BRAND = DEFAULT_BRAND = REPO = SITE = BLOG = POSTS_DIR = IMAGES_URL = USER_AGENT = ORG_ID = ABOUT = None
+CADENCE_TZ = SOCIAL_TZ = SITE_CLONE = STATE_FILE = LOG = TOKEN_FILE = None
+CAD_LABEL = CAD_HOUR = None
+SLOT_H = SLOT_M = EX1_DAYS = EX2_WEEKDAY = None
+CHANNELS_WANTED, NEEDS_IMAGE = (), set()
+RULES = ""
 DRY = "--dry-run" in sys.argv
 NOGATE = "--no-gate" in sys.argv
 _token = None
@@ -82,6 +98,42 @@ POSTS_Q = """query($o: OrganizationId!, $after: String) {
 }"""
 
 
+def configure(p):
+    """Point every module-level setting at one validated brand profile."""
+    global BRAND, DEFAULT_BRAND, REPO, SITE, BLOG, POSTS_DIR, IMAGES_URL, USER_AGENT, ORG_ID, ABOUT, CADENCE_TZ, SOCIAL_TZ
+    global SITE_CLONE, STATE_FILE, LOG, TOKEN_FILE, CAD_LABEL, CAD_HOUR, SLOT_H, SLOT_M, EX1_DAYS, EX2_WEEKDAY
+    global CHANNELS_WANTED, NEEDS_IMAGE, RULES
+    d = p["derived"]
+    BRAND, DEFAULT_BRAND = p["brand"], d["default_brand"]
+    REPO, SITE, BLOG = p["site"]["repo"], p["domain"], d["blog_url"][len(p["domain"]):]
+    POSTS_DIR, IMAGES_URL, USER_AGENT = p["site"]["posts_dir"], d["images_url_path"], p["user_agent"]
+    ORG_ID, ABOUT = p["buffer"]["organization_id"], p["about"]
+    CADENCE_TZ, SOCIAL_TZ = ZoneInfo(p["timezones"]["cadence"]), ZoneInfo(p["timezones"]["social"])
+    SITE_CLONE, STATE_FILE = Path(p["site"]["clone"]), Path(d["social_state_path"])
+    LOG, TOKEN_FILE = Path(p["logs"]["dir"]) / "social-scheduler.log", Path(p["buffer"]["token_file"])
+    CAD_LABEL, CAD_HOUR = d["cadence_label"], d["cadence_hour"]
+    SLOT_H, SLOT_M = d["slot_hour"], d["slot_minute"]
+    EX1_DAYS, EX2_WEEKDAY = p["buffer"]["slots"]["extract_1_days_after_go_live"], p["buffer"]["slots"]["extract_2_weekday"]
+    CHANNELS_WANTED = tuple(c["service"] for c in p["buffer"]["channels"])
+    NEEDS_IMAGE = {c["service"] for c in p["buffer"]["channels"] if c.get("requires_image")}
+    RULES = build_rules()
+
+
+def row_brand(row):
+    return row.get("brand", DEFAULT_BRAND)
+
+
+def report(message):
+    """Error to Sentry/Slack via report_error.py; never in dry-run, never raises."""
+    if DRY:
+        return
+    try:
+        import report_error
+        report_error.report(route="blog_social_scheduler.py", brand=BRAND or "unknown", message=scrub(message))
+    except Exception:
+        pass
+
+
 def scrub(s):
     s = str(s)
     return s.replace(_token, "<token>") if _token else s
@@ -89,8 +141,8 @@ def scrub(s):
 
 def log(msg):
     line = f"{datetime.now(timezone.utc).strftime('%FT%TZ')} {'[dry-run] ' if DRY else ''}{scrub(msg)}"
-    if DRY:
-        print(line)
+    if DRY or LOG is None:
+        print(line, file=sys.stdout if DRY else sys.stderr)
         return
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a") as f:
@@ -103,7 +155,7 @@ def dry_env(name):
 
 def gql(query, variables=None):
     req = urllib.request.Request(API, json.dumps({"query": query, "variables": variables or {}}).encode(),
-        {"Authorization": f"Bearer {_token}", "Content-Type": "application/json", "User-Agent": "benjis-content-engine"})
+        {"Authorization": f"Bearer {_token}", "Content-Type": "application/json", "User-Agent": USER_AGENT})
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
@@ -121,7 +173,7 @@ def http_probe(url):
         st, ct = json.loads(Path(fx).read_text()).get(url, [404, ""])
         return st, ct, urlparse(url).path
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "benjis-content-engine"})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, r.headers.get("Content-Type", ""), urlparse(r.geturl()).path
     except urllib.error.HTTPError as e:
@@ -130,14 +182,14 @@ def http_probe(url):
         return 0, "", ""
 
 
-def slot_date(golive_madrid, extract):
-    """Extract 1: go-live day + 1. Extract 2: the first Friday strictly after extract 1's date."""
-    d1 = golive_madrid + timedelta(days=1)
-    return d1 if extract == 1 else d1 + timedelta(days=((4 - d1.weekday()) % 7) or 7)
+def slot_date(golive_local, extract):
+    """Extract 1: go-live day + EX1_DAYS. Extract 2: the first EX2_WEEKDAY (ISO) strictly after extract 1's date."""
+    d1 = golive_local + timedelta(days=EX1_DAYS)
+    return d1 if extract == 1 else d1 + timedelta(days=(((EX2_WEEKDAY - 1) - d1.weekday()) % 7) or 7)
 
 
 def due_at(d):
-    return datetime(d.year, d.month, d.day, 16, tzinfo=MADRID).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime(d.year, d.month, d.day, SLOT_H, SLOT_M, tzinfo=SOCIAL_TZ).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def merged_blog_prs():
@@ -150,13 +202,13 @@ def merged_blog_prs():
 
 
 def pr_added_post(pr, slug):
-    """True if the PR ADDED content/blog/<slug>.mdx (a new post, not an edit)."""
+    """True if the PR ADDED <posts_dir>/<slug>.mdx (a new post, not an edit)."""
     files = pr.get("files")
     if files is None:
         out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/pulls/{pr['number']}/files", "--jq",
                               ".[] | [.status, .filename] | @tsv"], capture_output=True, text=True, timeout=90, check=True).stdout
         files = [{"status": l.split("\t")[0], "filename": l.split("\t")[1]} for l in out.splitlines() if "\t" in l]
-    return any(f.get("filename") == f"content/blog/{slug}.mdx" and f.get("status") == "added" for f in files)
+    return any(f.get("filename") == f"{POSTS_DIR}/{slug}.mdx" and f.get("status") == "added" for f in files)
 
 
 def tidy(t):
@@ -177,12 +229,12 @@ def first_sentences(text, limit):
 
 
 def read_post_raw(slug):
-    """(frontmatter dict, body str) of content/blog/<slug>.mdx on origin/main (SCHED_POSTS_DIR in dry-run)."""
+    """(frontmatter dict, body str) of <posts_dir>/<slug>.mdx on origin/main (SCHED_POSTS_DIR in dry-run)."""
     fx = dry_env("SCHED_POSTS_DIR")
     if fx:
         raw = (Path(fx) / f"{slug}.mdx").read_text()
     else:
-        raw = subprocess.run(["git", "-C", str(SITE_CLONE), "show", f"origin/main:content/blog/{slug}.mdx"],
+        raw = subprocess.run(["git", "-C", str(SITE_CLONE), "show", f"origin/main:{POSTS_DIR}/{slug}.mdx"],
                              capture_output=True, text=True, timeout=60, check=True).stdout
     m = re.match(r"---\n(.*?)\n---\n(.*)", raw, re.S)
     return (yaml.safe_load(m.group(1)) or {}, m.group(2)) if m else ({}, raw)
@@ -195,7 +247,7 @@ def read_post(slug):
 def extracts_from_post(slug):
     """{1: text, 2: text} built from the live post, or None. Every text carries the live URL."""
     fm = read_post(slug)
-    url = f"{SITE}/blog/{slug}"
+    url = f"{SITE}{BLOG}/{slug}"
     title, short = str(fm.get("title") or "").strip(), str(fm.get("shortAnswer") or fm.get("description") or "").strip()
     faq = [q for q in (fm.get("faq") or []) if isinstance(q, dict) and q.get("question") and q.get("answer")]
     if not title or not short:
@@ -208,17 +260,29 @@ def extracts_from_post(slug):
     return {1: tidy(e1), 2: tidy(e2)}
 
 
-RULES = """You write social media copy for Benji's Plants (office plant service, Toronto) from ONE live blog article.
-Write three texts from the SPAN below, one per channel:
-- facebook: conversational, 1 to 3 short sentences in total, with exactly ONE question mark in the whole text (the other sentences are statements).
-- linkedin: professional, a short point plus a takeaway, 2 to 4 sentences, at most 3 hashtags (zero is fine).
-- instagram: short caption, 2 to 4 sentences, no hashtags, never say or imply a clickable link (no "link in bio", "tap", "click").
+CHANNEL_STYLE = {
+    "facebook": "conversational, 1 to 3 short sentences in total, with exactly ONE question mark in the whole text (the other sentences are statements).",
+    "linkedin": "professional, a short point plus a takeaway, 2 to 4 sentences, at most 3 hashtags (zero is fine).",
+    "instagram": 'short caption, 2 to 4 sentences, no hashtags, never say or imply a clickable link (no "link in bio", "tap", "click").',
+}
+COUNT_WORDS = {1: "one text", 2: "two texts", 3: "three texts"}
+
+
+def build_rules():
+    """The copy prompt for the configured brand and its wanted channels."""
+    styles = "\n".join(f"- {ch}: {CHANNEL_STYLE[ch]}" for ch in CHANNELS_WANTED)
+    shape = ", ".join(f'"{ch}": "..."' for ch in CHANNELS_WANTED)
+    return f"""You write social media copy for {ABOUT} from ONE live blog article.
+Write {COUNT_WORDS[len(CHANNELS_WANTED)]} from the SPAN below, one per channel:
+{styles}
 Hard rules for every text:
 - Each text must contain at least one sentence copied word for word (or lightly shortened) from the SPAN, so a reader can find it in the article. Use only facts that appear in the article.
 - No new facts, no prices or costs, no speed or ROI promises, no guarantees, no certification claims, no medical claims, no client names.
 - Use only material from the SPAN. Every sentence must restate something the article says; no service pitch, no call to book or contact, no advice the article does not give.
 - Do not include any URL or link; it is added separately. No em dashes or en dashes. No emojis.
-Reply with ONLY a JSON object, no code fence and no commentary: {"facebook": "...", "linkedin": "...", "instagram": "..."}"""
+Reply with ONLY a JSON object, no code fence and no commentary: {{{shape}}}"""
+
+
 BAD = re.compile(r"\$|\bprices?\b|\bcosts?\b|\bcheap|\baffordabl|\broi\b|return on investment|\bguarantee|\bfaster\b|\bquickly\b|\binstantly\b"
                  r"|\bcertif|\bcures?\b|\bprevents?\b|\btreats?\b|\bheals?\b|boosts? (your |the )?(immun|health|mood)|\bdiagnos",
                  re.I)
@@ -342,20 +406,34 @@ def generate_copy(slug, ex, span, article, url, fallback):
     return got
 
 
+class OrgBlocked(Exception):
+    """The pinned Buffer organisation is null or not on the account."""
+
+
 def buffer_snapshot():
-    """(channels {service: {id, ok, name}}, posts [node]) from Buffer, read-only. Fixture in dry-run if given."""
+    """(channels {service: {id, ok, name}}, posts [node], org) of the PINNED organisation, read-only.
+    Raises OrgBlocked when buffer.organization_id is null or not on the account. Fixture in dry-run if given."""
     global _token
     fx = dry_env("SCHED_BUFFER_FILE")
+    if ORG_ID is None:
+        raise OrgBlocked()
     if fx:
         raw = json.loads(Path(fx).read_text())
-        rows, posts = raw["channels"], raw["posts"]
+        org = next((o for o in raw.get("organizations", []) if o.get("id") == ORG_ID), None)
+        if org is None:
+            raise OrgBlocked()
+        rows, posts = org.get("channels", raw.get("channels", [])), org.get("posts", raw.get("posts", []))
     else:
         _token = TOKEN_FILE.read_text().strip()
-        org = gql("{ account { organizations { id } } }")["data"]["account"]["organizations"][0]["id"]
-        rows = gql(CHANNELS_Q, {"o": org})["data"]["channels"]
+        r = gql("{ account { organizations { id } } }")
+        if r.get("errors"):
+            raise RuntimeError(f"organizations query failed: {scrub(r['errors'])}")
+        if ORG_ID not in [o.get("id") for o in r["data"]["account"]["organizations"]]:
+            raise OrgBlocked()
+        rows = gql(CHANNELS_Q, {"o": ORG_ID})["data"]["channels"]
         posts, after = [], None
         while True:
-            r = gql(POSTS_Q, {"o": org, "after": after})
+            r = gql(POSTS_Q, {"o": ORG_ID, "after": after})
             if r.get("errors"):
                 raise RuntimeError(f"posts query failed: {scrub(r['errors'])}")
             p = r["data"]["posts"]
@@ -369,7 +447,7 @@ def buffer_snapshot():
         ok = not (r.get("isDisconnected") or r.get("isLocked"))
         if svc not in chans or (ok and not chans[svc]["ok"]):
             chans[svc] = {"id": r["id"], "ok": ok, "name": r.get("name")}
-    return chans, posts, (org if not fx else None)
+    return chans, posts, ORG_ID
 
 
 def save_json(path, data):
@@ -381,17 +459,45 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
+def brand_arg(argv):
+    for i, a in enumerate(argv):
+        if a == "--brand":
+            return argv[i + 1] if i + 1 < len(argv) else ""
+        if a.startswith("--brand="):
+            return a[len("--brand="):]
+    return None
+
+
+def state_has(state, slug, ch, ex, when, scheduled):
+    """The state row for this brand, slug, channel and extract (a row without "extract" matches on its dueAt date),
+    with (scheduled=True) or without (False) a bufferPostId."""
+    for s in state:
+        if row_brand(s) != BRAND or s.get("slug") != slug or s.get("channel") != ch:
+            continue
+        same = s.get("extract") == ex if "extract" in s else str(s.get("dueAt", ""))[:10] == when[:10]
+        if same and bool(s.get("bufferPostId")) == scheduled:
+            return s
+    return None
+
+
 def main():
+    brand = brand_arg(sys.argv[1:])
+    try:
+        if brand == "":
+            raise brand_profile.ProfileError("--brand needs a value")
+        configure(brand_profile.load(brand))
+    except brand_profile.ProfileError as e:
+        return brand_profile.fail(brand, str(e))
     now_utc = datetime.now(UTC)
-    now_tor = now_utc.astimezone(TORONTO)
+    now_cad = now_utc.astimezone(CADENCE_TZ)
     if dry_env("SCHED_NOW"):
-        now_tor = datetime.strptime(os.environ["SCHED_NOW"], "%Y-%m-%d %H:%M").replace(tzinfo=TORONTO)
-        now_utc = now_tor.astimezone(UTC)
-    if not NOGATE and now_tor.strftime("%H") != "09":
-        log(f"gate closed: Toronto hour is {now_tor.strftime('%H')}, not 09")
+        now_cad = datetime.strptime(os.environ["SCHED_NOW"], "%Y-%m-%d %H:%M").replace(tzinfo=CADENCE_TZ)
+        now_utc = now_cad.astimezone(UTC)
+    if not NOGATE and now_cad.strftime("%H") != CAD_HOUR:
+        log(f"gate closed: {CAD_LABEL} hour is {now_cad.strftime('%H')}, not {CAD_HOUR}")
         return 0
 
-    state_path = Path(dry_env("SCHED_STATE_FILE") or ENGINE / "scheduled-social.json")
+    state_path = Path(dry_env("SCHED_STATE_FILE") or STATE_FILE)
     if state_path.exists():
         state = json.loads(state_path.read_text())
     else:
@@ -413,22 +519,22 @@ def main():
         if not pr_added_post(pr, slug):
             continue
         cands.append((slug, pr["number"], merged))
-    log(f"run {now_tor.date()}: {len(cands)} merged new-post PR(s) in the last {WINDOW_DAYS} days")
+    log(f"run {now_cad.date()}: {len(cands)} merged new-post PR(s) in the last {WINDOW_DAYS} days")
     if not cands:
         return 0
 
     chans, posts, org = None, None, None
     rc = 0
     for slug, num, merged in cands:
-        url = f"{SITE}/blog/{slug}"
+        url = f"{SITE}{BLOG}/{slug}"
         st, _, path = http_probe(url)
-        if st != 200 or path.rstrip("/") != f"/blog/{slug}":
+        if st != 200 or path.rstrip("/") != f"{BLOG}/{slug}":
             log(f"{slug}: not live yet (HTTP {st}), nothing scheduled")
             continue
         if not on_listing(slug):
-            log(f"{slug}: live but not on /blog yet, nothing scheduled")
+            log(f"{slug}: live but not on {BLOG or '/'} yet, nothing scheduled")
             continue
-        golive = merged.astimezone(MADRID).date()
+        golive = merged.astimezone(SOCIAL_TZ).date()
         try:
             texts = extracts_from_post(slug)
         except Exception as e_:
@@ -445,9 +551,8 @@ def main():
             if datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) <= now_utc:
                 log(f"{slug}: {ch} extract {ex} dueAt {when} is already past, skipped")
                 continue
-            if any(s.get("slug") == slug and s.get("channel") == ch and str(s.get("dueAt", ""))[:10] == when[:10]
-                   and s.get("bufferPostId") for s in state):
-                log(f"{slug}: {ch} extract {ex} {when} already in scheduled-social.json, skipped")
+            if state_has(state, slug, ch, ex, when, scheduled=True):
+                log(f"{slug}: {ch} extract {ex} {when} already in {STATE_FILE.name}, skipped")
                 continue
             todo.append((ch, ex, when))
         if not todo:
@@ -455,10 +560,16 @@ def main():
         if chans is None:
             try:
                 chans, posts, org = buffer_snapshot()
+            except OrgBlocked:
+                msg = f"BUFFER BLOCKED: organization {ORG_ID if ORG_ID is not None else 'null'} not on the account"
+                log(msg)
+                report(msg)
+                return 0
             except Exception as ex_:
                 log(f"BUFFER BLOCKED: cannot read channels/posts ({type(ex_).__name__}: {scrub(ex_)})")
+                report(f"BUFFER BLOCKED: cannot read channels/posts ({type(ex_).__name__}: {scrub(ex_)})")
                 return 1
-        ig_ok = None
+        img_ok = None
         gens, article, spans = {}, None, None
         for ch, ex, when in todo:
             if any(p.get("channelService", "").lower() == ch and (slug in p.get("text", "") or url in p.get("text", ""))
@@ -475,19 +586,19 @@ def main():
             if ch == "facebook":
                 inp["metadata"] = {"facebook": {"type": "post"}}
             elif ch == "instagram":
-                img = f"{SITE}/images/blog/{slug}.jpg"
-                if ig_ok is None:
+                inp["metadata"] = {"instagram": {"type": "post", "shouldShareToFeed": True}}
+            if ch in NEEDS_IMAGE:  # the channel rejects text-only posts: attach the hero image
+                img = f"{SITE}{IMAGES_URL}/{slug}.jpg"
+                if img_ok is None:
                     s2, ct, _ = http_probe(img)
-                    ig_ok = s2 == 200 and ct.lower().startswith("image/")
-                    if not ig_ok:
-                        log(f"{slug}: Instagram hero {img} is HTTP {s2} {ct!r}, Instagram skipped")
-                if not ig_ok:
+                    img_ok = s2 == 200 and ct.lower().startswith("image/")
+                    if not img_ok:
+                        log(f"{slug}: {ch.capitalize()} hero {img} is HTTP {s2} {ct!r}, {ch.capitalize()} skipped")
+                if not img_ok:
                     rc = 1
                     continue
                 inp["assets"] = [{"image": {"url": img}}]
-                inp["metadata"] = {"instagram": {"type": "post", "shouldShareToFeed": True}}
-            row = next((s for s in state if s.get("slug") == slug and s.get("channel") == ch
-                        and str(s.get("dueAt", ""))[:10] == when[:10] and not s.get("bufferPostId")), None)
+            row = state_has(state, slug, ch, ex, when, scheduled=False)
             if row and row.get("text"):
                 text, src = row["text"], row.get("copySource", "stored")
                 log(f"{slug}: {ch} extract {ex} reusing the stored copy ({src}), not regenerating")
@@ -513,7 +624,7 @@ def main():
                 log(f"WOULD SCHEDULE {slug} {ch} (channel {c['name']}) extract {ex} mode customScheduled dueAt {when} copy {src}:\n{text}\n---")
                 continue
             if not row:
-                row = {"slug": slug, "channel": ch, "extract": ex, "dueAt": when, "text": text, "copySource": src, "bufferPostId": None}
+                row = {"brand": BRAND, "slug": slug, "channel": ch, "extract": ex, "dueAt": when, "text": text, "copySource": src, "bufferPostId": None}
                 state.append(row)
                 save_json(state_path, state)  # the copy is fixed before the Buffer call; no bufferPostId = not scheduled yet
             try:
@@ -533,11 +644,11 @@ def main():
 
 def on_listing(slug):
     if dry_env("SCHED_HTTP_FILE"):
-        return http_probe(f"{SITE}/blog")[0] == 200
+        return http_probe(f"{SITE}{BLOG}")[0] == 200
     try:
-        req = urllib.request.Request(f"{SITE}/blog", headers={"User-Agent": "benjis-content-engine"})
+        req = urllib.request.Request(f"{SITE}{BLOG}", headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=30) as r:
-            return f"/blog/{slug}" in r.read().decode("utf-8", "replace")
+            return f"{BLOG}/{slug}" in r.read().decode("utf-8", "replace")
     except Exception:
         return False
 
@@ -547,4 +658,5 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception as ex:
         log(f"ERROR {type(ex).__name__}: {ex}")
+        report(f"ERROR {type(ex).__name__}: {ex}")
         sys.exit(1)

@@ -1,0 +1,3 @@
+profile field-services disabled: cron skips it
+gate closed: Toronto day is not Wednesday (dow=1, 2026-11-30)
+exit=0

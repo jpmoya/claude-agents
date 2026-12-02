@@ -1,0 +1,44 @@
+name: content-engine
+
+# Blog content engine (#873): every brand profile under content/brands (enabled or not) is validated, its dry-runs
+# are diffed against tests/golden/<brand>, the no-brand-word grep runs, and the unit tests run. Hermetic: no
+# network calls from the tests, no secrets, no sibling clones (fixtures build their own site repos).
+on:
+  pull_request:
+    paths:
+      - 'content/**'
+      - 'agents/blog-*.md'
+      - 'skills/blog-seo-aeo/**'
+      - 'skills/orchestrate/push-insight-queue.sh'
+      - '.github/workflows/content-engine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PyYAML for the system python3 (the engine runs python3 -I with a fixed PATH)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q python3-yaml
+          /usr/bin/python3 -I -c 'import yaml; print("PyYAML", yaml.__version__)'
+      - name: Install gray-matter for check.mjs (the fixture site's only dependency, test-only, not committed)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/check-deps" gray-matter@4.0.3
+          echo "CHECK_NODE_MODULES=$RUNNER_TEMP/check-deps/node_modules" >> "$GITHUB_ENV"
+      - name: Profiles (every directory under content/brands)
+        run: content/engine/tests/ci.sh profiles
+      - name: No ~/scripts paths, no brand word in the engine, agents or checker
+        run: content/engine/tests/ci.sh grep
+      - name: Dry-runs against goldens (every profile)
+        run: content/engine/tests/ci.sh dry-runs
+      - name: Unit tests
+        run: content/engine/tests/ci.sh unit

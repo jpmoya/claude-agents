@@ -1,0 +1,4 @@
+profile field-services disabled: cron skips it
+note: git fetch failed, using local origin/main
+gate OPEN (2026-12-02 09:xx Toronto, Wednesday, no post in 2026-11-26..2026-12-02): would run claude -p with the SKILL.md body (draft, checks, PR, wait for green CI, merge, confirm live, run the social scheduler; stops before merge only on a hold); claude not started (--dry-run)
+exit=0
