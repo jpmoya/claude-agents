@@ -1,0 +1,28 @@
+<TS> [dry-run] run 2026-12-02: 1 merged new-post PR(s) in the last 14 days
+<TS> [dry-run] winter-dry-air-office-plants: linkedin extract 2 2026-12-04T15:00:00Z already in scheduled-social.json, skipped
+<TS> [dry-run] WOULD SCHEDULE winter-dry-air-office-plants facebook (channel Fixture Facebook page) extract 1 mode customScheduled dueAt 2026-12-02T15:00:00Z copy claude:
+Brown tips every winter? Winter heating can pull indoor humidity below 30 percent, which is drier than most indoor plants like.
+
+https://www.benjis.com/blog/winter-dry-air-office-plants
+---
+<TS> [dry-run] WOULD SCHEDULE winter-dry-air-office-plants linkedin (channel Fixture LinkedIn page) extract 1 mode customScheduled dueAt 2026-12-02T15:00:00Z copy claude:
+Winter heating can pull indoor humidity below 30 percent, which is drier than most indoor plants like. Dry air is one possible cause of brown tips, but placement, watering and light can cause them too.
+
+https://www.benjis.com/blog/winter-dry-air-office-plants
+---
+<TS> [dry-run] WOULD SCHEDULE winter-dry-air-office-plants instagram (channel Fixture Instagram) extract 1 mode customScheduled dueAt 2026-12-02T15:00:00Z copy claude:
+Winter heating can pull indoor humidity below 30 percent, which is drier than most indoor plants like. Check placement, watering and light before you blame the room.
+
+https://www.benjis.com/blog/winter-dry-air-office-plants
+---
+<TS> [dry-run] WOULD SCHEDULE winter-dry-air-office-plants facebook (channel Fixture Facebook page) extract 2 mode customScheduled dueAt 2026-12-04T15:00:00Z copy claude:
+What humidity is comfortable in an office? Health Canada's indoor air guidance puts the comfortable range for offices at 30 to 50 percent relative humidity.
+
+https://www.benjis.com/blog/winter-dry-air-office-plants
+---
+<TS> [dry-run] WOULD SCHEDULE winter-dry-air-office-plants instagram (channel Fixture Instagram) extract 2 mode customScheduled dueAt 2026-12-04T15:00:00Z copy claude:
+Health Canada's indoor air guidance puts the comfortable range for offices at 30 to 50 percent relative humidity. Below 30 percent, complaints of dry skin and eyes increase.
+
+https://www.benjis.com/blog/winter-dry-air-office-plants
+---
+exit=0

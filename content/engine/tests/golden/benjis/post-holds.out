@@ -1,0 +1,4 @@
+note: git fetch failed, using local origin/main
+gate OPEN (2026-11-30 09:xx Toronto, Monday, no post in 2026-11-24..2026-11-30): would run claude -p with the SKILL.md body (draft, checks, PR, wait for green CI, merge, confirm live, run the social scheduler; stops before merge only on a hold); claude not started (--dry-run)
+post phase: SKIP holds: hero: no real photo, Unsplash needs go (nothing merged)
+exit=0

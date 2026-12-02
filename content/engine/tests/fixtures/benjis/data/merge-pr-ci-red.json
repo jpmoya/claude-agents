@@ -1,0 +1,34 @@
+{
+ "number": 101,
+ "state": "OPEN",
+ "isDraft": false,
+ "baseRefName": "main",
+ "headRefName": "blog/winter-dry-air-office-plants",
+ "headRefOid": "0123456789abcdef0123456789abcdef01234567",
+ "mergeable": "MERGEABLE",
+ "files": [
+  {
+   "path": "content/blog/winter-dry-air-office-plants.mdx"
+  },
+  {
+   "path": "public/images/blog/winter-dry-air-office-plants.jpg"
+  }
+ ],
+ "filesAdded": [
+  "content/blog/winter-dry-air-office-plants.mdx",
+  "public/images/blog/winter-dry-air-office-plants.jpg"
+ ],
+ "statusCheckRollup": [
+  {
+   "name": "ci",
+   "status": "COMPLETED",
+   "conclusion": "FAILURE"
+  },
+  {
+   "name": "Vercel",
+   "context": "Vercel",
+   "state": "SUCCESS"
+  }
+ ],
+ "mergedAt": null
+}

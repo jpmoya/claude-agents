@@ -1,0 +1,8 @@
+[
+ {"number": 101, "headRefName": "blog/winter-dry-air-office-plants", "mergedAt": "2026-12-01T15:00:00Z",
+  "files": [{"filename": "content/blog/winter-dry-air-office-plants.mdx", "status": "added"}, {"filename": "public/images/blog/winter-dry-air-office-plants.jpg", "status": "added"}]},
+ {"number": 100, "headRefName": "blog/best-low-light-office-plants", "mergedAt": "2026-12-01T12:00:00Z",
+  "files": [{"filename": "content/blog/best-low-light-office-plants.mdx", "status": "modified"}]},
+ {"number": 97, "headRefName": "blog/artificial-plants-fire-code-toronto", "mergedAt": "2026-11-20T12:00:00Z"},
+ {"number": 96, "headRefName": "fix/footer-links", "mergedAt": "2026-12-01T09:00:00Z"}
+]

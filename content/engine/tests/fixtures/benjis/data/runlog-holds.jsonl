@@ -1,0 +1,1 @@
+{"date": "2026-11-30", "run": "daily", "queue_id": "seed-01-winter-heating-dry-air-and-office-plants", "slug": "winter-dry-air-office-plants", "pr_url": "https://github.com/Benjis-Plants/benjis-newwebsite/pull/101", "live_url": null, "buffer": "scheduler runs after merge", "holds": ["hero: no real photo, Unsplash needs go"], "result": "pr_opened"}
