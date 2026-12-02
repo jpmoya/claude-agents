@@ -12,8 +12,9 @@ TOP = ("Load the brand profile: `content/engine/profile.py <brand>` and `content
 BRAND_WORDS = re.compile(r"benji|toronto|vancouver|madrid|newwebsite|1LjioGV48XSVPXTtvBET3|40\+ years|500\+|"
                          r"care visit|refresh visit|Talk to", re.I)
 
-# Every pre-#873 agent line that names a brand rule: (agent, a phrase of the removed line,
-# where the rule lives now, a phrase that must be there). The PR body carries the same table.
+# EVERY line removed from the pre-#873 agents: (agent, a phrase of the removed line, where it lives now, a phrase
+# that must be there). Where: profile.yml / rules.md (a brand rule moved out), or agent (mechanism reworded in place
+# to reference the profile). The PR body carries the same table.
 INVENTORY = [
     ("blog-writer.md", "description: Writes one Benji's blog post", "profile.yml", "display_name: \"Benji's\""),
     ("blog-writer.md", "Toronto and GTA, Vancouver new in 2026", "rules.md", "Toronto and the GTA, Vancouver new in 2026"),
@@ -91,6 +92,25 @@ INVENTORY = [
      "rules.md", "never used on case-study or portfolio pages"),
     ("blog-publisher.md", "`benjis-newwebsite/.claude/rules/blog-content.md` says \"never stock\"", "rules.md",
      "says \"never stock\""),
+    ("blog-writer.md", "## Hard rules (from blog-content.md and the tone guide)", "agent",
+     "## Hard rules (from the site rules, the tone guide and rules.md)"),
+    ("blog-writer.md", "- Client names never in body copy", "rules.md",
+     "Client names never in body copy; attribute by role and company type only."),
+    ("blog-writer.md", "If no page fits, use `/contact` and say why", "profile.yml", "fallback_link: /contact"),
+    ("blog-writer.md", "(and, if `/contact`, why)", "agent", "(and, if the fallback link, why)"),
+    ("blog-publisher.md", "`node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>`. Fix the post", "agent",
+     "`node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand>`. Fix the post"),
+    ("blog-publisher.md", "(blog and Instagram); there is no no-hero publish", "agent",
+     "(blog and any channel with `requires_image`); there is no no-hero publish"),
+    ("blog-publisher.md", "Unsplash:", "agent", "Unsplash (only with `stock_policy: unsplash-fallback`):"),
+    ("blog-publisher.md", "`check.mjs <site-dir> <slug> --base-url http://localhost:<port> --live`", "agent",
+     "`check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:<port> --live`"),
+    ("blog-publisher.md", "the image file must exist at `public/images/blog/<slug>.jpg`", "profile.yml",
+     "images_dir: public/images/blog"),
+    ("blog-publisher.md", "There is no existing Buffer agent or integration in claude-agents as of 2026-11-23", "agent",
+     "`content/engine/blog_social_scheduler.py --brand <brand>` implements this step"),
+    ("blog-publisher.md", "Buffer status (not connected, not live yet, or not run)", "agent",
+     "Buffer status (not connected, blocked, not live yet, or not run)"),
 ]
 
 
@@ -101,22 +121,28 @@ class AgentProfileTests(unittest.TestCase):
             first_para = [p for p in body.split("\n\n") if p.strip() and not p.strip().startswith("#")][0]
             self.assertIn(TOP, first_para, a)
 
-    def test_every_removed_brand_line_is_inventoried(self):  # AC 2.3: nothing branded dropped silently
+    def test_every_removed_line_is_inventoried(self):  # AC 2.3: nothing dropped silently
+        n_branded = 0
         for a in AGENTS:
             now = (REPO / "agents" / a).read_text()
             removed = [l for l in (PRE / a).read_text().splitlines() if l.strip() and l not in now]
-            branded = [l for l in removed if BRAND_WORDS.search(l)]
-            for line in branded:
+            for line in removed:
+                n_branded += bool(BRAND_WORDS.search(line))
                 hits = [i for i in INVENTORY if i[0] == a and i[1] in line]
-                self.assertTrue(hits, f"{a}: removed brand line has no inventory row: {line[:120]}")
+                self.assertTrue(hits, f"{a}: removed line has no inventory row: {line[:120]}")
+                if BRAND_WORDS.search(line):
+                    self.assertTrue(any(h[2] != "agent" for h in hits),
+                                    f"{a}: a removed brand line must move to the profile or rules.md: {line[:120]}")
+        self.assertGreater(n_branded, 30)
 
     def test_inventory_rules_exist_in_their_new_home(self):
         files = {"profile.yml": (BRANDS / "benjis/profile.yml").read_text(),
                  "rules.md": (BRANDS / "benjis/rules.md").read_text()}
         for agent, old, where, needle in INVENTORY:
+            now = (REPO / "agents" / agent).read_text()
             self.assertIn(old, (PRE / agent).read_text(), f"inventory phrase not in the pre-#873 {agent}: {old}")
-            self.assertNotIn(old, (REPO / "agents" / agent).read_text(), f"still in {agent}: {old}")
-            self.assertIn(needle, files[where], f"{old!r} -> {where} should hold {needle!r}")
+            self.assertNotIn(old, now, f"still in {agent}: {old}")
+            self.assertIn(needle, now if where == "agent" else files[where], f"{old!r} -> {where} should hold {needle!r}")
 
     def test_agents_reference_profile_fields(self):
         w = (REPO / "agents/blog-writer.md").read_text()
