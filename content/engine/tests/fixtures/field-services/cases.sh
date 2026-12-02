@@ -25,3 +25,7 @@ run_case social-org-null SCHED_NOW="2026-12-03 09:10" SCHED_PRS_FILE="$D/sched-p
 # 4. Checker: Book a demo -> /demo passes C6; a benjis CTA fails it
 run_case check -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME/$SITE_REL" fs-demo-fixture-post "${B[@]}"
 run_case check-wrong-cta -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME/$SITE_REL" fs-wrong-cta-post "${B[@]}"
+
+# 5. Insights queue snapshot (#874): no path given, so the seed comes from the profile's seed_file under the
+#    fixture HOME (~/dev/benjis-content-engine/docs/research/field-services/seed-insights.md)
+run_case insight-queue -- "$REPO/skills/orchestrate/push-insight-queue.sh" --dry-run "${B[@]}"

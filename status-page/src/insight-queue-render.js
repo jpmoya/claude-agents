@@ -1,9 +1,11 @@
 // src/insight-queue-render.js — the Insights queue tab (GET /insights/queue). Server-rendered, no JS:
 // every decision is a plain POST form to /insights/queue/decide (303 back here). Every value goes
-// through esc(). Layout is one column with a 16px gutter and wrapping buttons, so nothing scrolls
-// sideways on a phone.
+// through esc(). A brand other than the default (#874) is named in the heading and carried in a
+// hidden `brand` field on every form; the default brand's page is unchanged. Layout is one column
+// with a 16px gutter and wrapping buttons, so nothing scrolls sideways on a phone.
 
 import { esc, renderNav, ROOT_VARS_CSS, NAV_CSS } from "./render.js";
+import { DEFAULT_INSIGHT_BRAND } from "./insight-queue.js";
 
 const QUEUE_CSS = `${ROOT_VARS_CSS}
   body { font-family: -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px;
@@ -41,13 +43,15 @@ ${NAV_CSS}
     .queue-actions button { flex: 1 1 auto; }
   }`;
 
-function renderDecideForm(id, action, label, { primary = false, disabled = false, direction = null } = {}) {
+function renderDecideForm(id, action, label, { primary = false, disabled = false, direction = null, brand = DEFAULT_INSIGHT_BRAND } = {}) {
   const dir = direction ? `<input type="hidden" name="direction" value="${esc(direction)}">` : "";
+  const brandField =
+    brand === DEFAULT_INSIGHT_BRAND ? "" : `\n      <input type="hidden" name="brand" value="${esc(brand)}">`;
   const cls = primary ? ' class="primary"' : "";
   const dis = disabled ? " disabled" : "";
   return `<form method="post" action="/insights/queue/decide">
       <input type="hidden" name="id" value="${esc(id)}">
-      <input type="hidden" name="action" value="${esc(action)}">${dir}
+      <input type="hidden" name="action" value="${esc(action)}">${dir}${brandField}
       <button type="submit"${cls}${dis}>${esc(label)}</button>
     </form>`;
 }
@@ -64,66 +68,71 @@ function renderQuestionAndTakeaway(item) {
     <p class="queue-takeaway">${esc(item.takeaway)}</p>`;
 }
 
-function renderPendingCard(item) {
+function renderPendingCard(item, brand) {
   return `<article class="queue-card">
     <p class="queue-title">${esc(item.title)}</p>
     <p class="queue-meta">Rank ${esc(item.rank)}</p>
     ${renderQuestionAndTakeaway(item)}
     <p class="queue-label">Evidence</p>
     ${renderEvidence(item.evidence)}
-    <p class="queue-label">Benji's angle</p>
+    <p class="queue-label">${brand === DEFAULT_INSIGHT_BRAND ? "Benji's angle" : "Angle"}</p>
     <p class="queue-angle">${esc(item.angle)}</p>
     <div class="queue-actions">
-      ${renderDecideForm(item.id, "approve", "Approve", { primary: true })}
-      ${renderDecideForm(item.id, "skip", "Skip")}
+      ${renderDecideForm(item.id, "approve", "Approve", { primary: true, brand })}
+      ${renderDecideForm(item.id, "skip", "Skip", { brand })}
     </div>
   </article>`;
 }
 
-function renderApprovedItem(item, index, count) {
+function renderApprovedItem(item, index, count, brand) {
   return `<li>
       <p class="queue-title">${esc(item.title)}</p>
       <p class="queue-meta">Rank ${esc(item.rank)}</p>
       ${renderQuestionAndTakeaway(item)}
       <div class="queue-actions">
-        ${renderDecideForm(item.id, "reorder", "Move up", { direction: "up", disabled: index === 0 })}
-        ${renderDecideForm(item.id, "reorder", "Move down", { direction: "down", disabled: index === count - 1 })}
-        ${renderDecideForm(item.id, "skip", "Skip")}
+        ${renderDecideForm(item.id, "reorder", "Move up", { direction: "up", disabled: index === 0, brand })}
+        ${renderDecideForm(item.id, "reorder", "Move down", { direction: "down", disabled: index === count - 1, brand })}
+        ${renderDecideForm(item.id, "skip", "Skip", { brand })}
       </div>
     </li>`;
 }
 
-function renderSkippedItem(item) {
+function renderSkippedItem(item, brand) {
   return `<li class="queue-card">
       <p class="queue-title">${esc(item.title)}</p>
       <p class="queue-meta">Rank ${esc(item.rank)}</p>
       ${renderQuestionAndTakeaway(item)}
-      <div class="queue-actions">${renderDecideForm(item.id, "restore", "Restore")}</div>
+      <div class="queue-actions">${renderDecideForm(item.id, "restore", "Restore", { brand })}</div>
     </li>`;
 }
 
 /**
  * @param {{pending: object[], approved: object[], skipped: object[]} | null} view
  *   the grouped queue from buildQueueView(), or null when no snapshot has been pushed yet
- * @param {{totalItems: number}} counts
+ * @param {{totalItems: number, brand?: string}} options brand defaults to the default brand
  * @returns {string} full HTML document
  */
-export function renderInsightQueuePage(view, { totalItems = 0 } = {}) {
+export function renderInsightQueuePage(view, { totalItems = 0, brand = DEFAULT_INSIGHT_BRAND } = {}) {
   let body;
   if (totalItems === 0) {
-    body = `<section class="group"><p class="empty">No insights are queued yet. The seed push (skills/orchestrate/push-insight-queue.sh) fills this list from the content engine's seed-insights.md.</p></section>`;
+    // Only the default brand has a bundled seed; another brand's list is filled by its own push.
+    const fill =
+      brand === DEFAULT_INSIGHT_BRAND
+        ? "The seed push (skills/orchestrate/push-insight-queue.sh) fills this list from the content engine's seed-insights.md."
+        : `Nothing has been pushed for this brand yet. Run skills/orchestrate/push-insight-queue.sh --brand ${esc(brand)} to fill it from the brand profile's seed file.`;
+    body = `<section class="group"><p class="empty">No insights are queued yet. ${fill}</p></section>`;
   } else {
     const pending = view.pending.length
-      ? view.pending.map(renderPendingCard).join("")
+      ? view.pending.map((item) => renderPendingCard(item, brand)).join("")
       : '<p class="empty">Nothing waiting for a decision.</p>';
     const approved = view.approved.length
       ? `<ol class="queue-approved">${view.approved
-          .map((item, i) => renderApprovedItem(item, i, view.approved.length))
+          .map((item, i) => renderApprovedItem(item, i, view.approved.length, brand))
           .join("")}</ol>`
       : '<p class="empty">Nothing approved yet. blog-writer has nothing to write until you approve an insight.</p>';
     const skipped = view.skipped.length
       ? `<details class="queue-skipped"><summary>Skipped (${view.skipped.length})</summary><ul style="padding-left:0;list-style:none;margin:0">${view.skipped
-          .map(renderSkippedItem)
+          .map((item) => renderSkippedItem(item, brand))
           .join("")}</ul></details>`
       : '<p class="empty">No skipped insights.</p>';
     body = `<p class="queue-lede">Approve the insights blog-writer may write, and set their order. blog-writer takes the top approved insight each time it runs. Skipped insights stay here until you restore them.</p>
@@ -131,6 +140,7 @@ export function renderInsightQueuePage(view, { totalItems = 0 } = {}) {
     <section class="group"><h2>Waiting for a decision</h2>${pending}</section>
     <section class="group"><h2>Skipped</h2>${skipped}</section>`;
   }
+  const heading = brand === DEFAULT_INSIGHT_BRAND ? "Insights queue" : `Insights queue: ${esc(brand)}`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -143,7 +153,7 @@ ${QUEUE_CSS}
 </head>
 <body>
 ${renderNav("insights")}
-<h1>Insights queue</h1>
+<h1>${heading}</h1>
 ${body}
 </body>
 </html>`;

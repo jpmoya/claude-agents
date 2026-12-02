@@ -112,6 +112,11 @@ INVENTORY = [
      "`content/engine/blog_social_scheduler.py --brand <brand>` implements this step"),
     ("blog-publisher.md", "Buffer status (not connected, not live yet, or not run)", "agent",
      "Buffer status (not connected, blocked, not live yet, or not run)"),
+    # #874: one insights queue per brand, so both queue calls carry the brand
+    ("blog-writer.md", "with its trailing `/beat` removed. Never print", "agent",
+     "put the brand from the run prompt in place of `<brand>` in both queue calls (`?brand=<brand>`)"),
+    ("blog-writer.md", '"$BASE/insights/queue/next")"', "agent", '"$BASE/insights/queue/next?brand=<brand>")"'),
+    ("blog-writer.md", '"$BASE/insights/queue/written"', "agent", '"$BASE/insights/queue/written?brand=<brand>"'),
 ]
 
 

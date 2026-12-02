@@ -20,12 +20,12 @@ You write one blog post for that brand. Your output is a draft file. You never p
 
 ## Inputs you need before writing
 
-1. The seed row, from the approved queue, and nowhere else. Fetch it with the bearer token from `STATUS_PUSH_TOKEN` (sourced from `~/.claude/pipeline/config.local.sh`, the same host config the pipeline reports with). The base URL is `STATUS_PUSH_URL` with its trailing `/beat` removed. Never print, echo, or log the token, never use `curl -v`, and never write it to a file:
+1. The seed row, from the approved queue, and nowhere else. Fetch it with the bearer token from `STATUS_PUSH_TOKEN` (sourced from `~/.claude/pipeline/config.local.sh`, the same host config the pipeline reports with). The base URL is `STATUS_PUSH_URL` with its trailing `/beat` removed. The status page keeps one queue per brand: put the brand from the run prompt in place of `<brand>` in both queue calls (`?brand=<brand>`), so the row comes from and is marked written in that brand's queue. Never print, echo, or log the token, never use `curl -v`, and never write it to a file:
 
     . ~/.claude/pipeline/config.local.sh
     BASE="${STATUS_PUSH_URL%/beat}"
     SEED="$(mktemp)"
-    CODE="$(curl -sS -o "$SEED" -w "%{http_code}" -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" "$BASE/insights/queue/next")"
+    CODE="$(curl -sS -o "$SEED" -w "%{http_code}" -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" "$BASE/insights/queue/next?brand=<brand>")"
 
 - `200`: the body is the seed row as JSON: `id`, `rank`, `title`, `question` (may be null), `evidence` (a list), `angle`. Use it as the topic, buyer question, evidence list and the brand's angle.
 - `204`: the queue is empty. Stop. Reply exactly: `no approved insights`. Do not pick a row by hand, and do not fall back to the seed file or the SEO tab.
@@ -77,7 +77,7 @@ Then mark the row written (see below), then reply with: the slug, word count, th
 
 Mark the seed row written so it leaves the queue. Use the `id` from the seed row (not the slug), with the same bearer token and base URL as step 1:
 
-    curl -sS -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" -H "Content-Type: application/json" -d "{\"id\":\"<seed id>\"}" "$BASE/insights/queue/written"
+    curl -sS -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" -H "Content-Type: application/json" -d "{\"id\":\"<seed id>\"}" "$BASE/insights/queue/written?brand=<brand>"
 
 - `204`: done. Report the slug as usual.
 - Any other code: report it and stop. Do not write the post again. The row is still approved, so the next run would pick it up again; JP can skip it on the page.

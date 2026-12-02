@@ -7,16 +7,16 @@ You are the weekly {{display_name}} blog run (brand profile `{{brand}}`), the fi
 
 GATE (the VM clock is UTC; cron fires run-all.sh at 13:00 and 14:00 UTC, which is {{cadence_hour}}:00 {{cadence_label}} in one of the two; run-blog.sh already checks this gate before starting you, so this is the same check as a backstop): run `TZ={{cadence_tz}} date +%u` and `TZ={{cadence_tz}} date +%H`. If the weekday is not {{cadence_weekday}} ({{cadence_weekday_name}}) or the hour is not {{cadence_hour}}, exit silently without writing anything. Also exit if no blog post may be published this week: run `TZ={{cadence_tz}} date +%F` for today and exit if any post under {{posts_dir}} on origin/main of {{site_clone}} has a frontmatter `date:` from {{min_days}} days ago up to today (`git -C {{site_clone}} fetch origin main` first; dates after today do not count), or if the log file has a line with "result":"published", "brand":"{{brand}}" (a line with no "brand" key counts as {{default_brand}}) and a date in that same window, or a line of this brand with today's {{cadence_label}} date and "run":"daily" (already ran today). The rule: once a week, {{cadence_weekday_name}} {{cadence_hour}}:xx {{cadence_label}}, and only if nothing of this brand was published in the last {{min_days}} days.
 
-STEP 1 - fetch the next approved item. Run:
+STEP 1 - fetch the next approved item from this brand's queue (the status page keeps one queue per brand). Run:
 . ~/.claude/pipeline/config.local.sh
 BASE="${STATUS_PUSH_URL%/beat}"
 SEED="$(mktemp)"
-CODE="$(curl -sS -o "$SEED" -w "%{http_code}" -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" "$BASE/insights/queue/next")"
+CODE="$(curl -sS -o "$SEED" -w "%{http_code}" -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" "$BASE/insights/queue/next?brand={{brand}}")"
 - If CODE is 204: append one log line {"date": today {{cadence_label}}, "brand":"{{brand}}", "run":"daily","result":"no approved topic"} to {{run_log}} and stop.
 - If CODE is not 200 or 204: append a log line with "brand":"{{brand}}" and result "queue error <code>", stop. Do not pick a row by hand.
 - If 200: read the JSON body (id, title, question, evidence, angle). Do not change the queue order; do not touch rows named seed-01 or any skipped row; the server decides.
 
-STEP 2 - write. Run the blog-writer agent (definition: {{agents_dir}}/blog-writer.md) for brand {{brand}} with the seed row as its input. It writes a draft MDX on branch blog/<slug> in {{site_clone}}. It marks the row written itself at the end (POST /insights/queue/written). If it stops because a post already covers the question, or any error occurs, log that result (with the id) and stop; do not run the publisher.
+STEP 2 - write. Run the blog-writer agent (definition: {{agents_dir}}/blog-writer.md) for brand {{brand}} with the seed row as its input. It writes a draft MDX on branch blog/<slug> in {{site_clone}}. It marks the row written itself at the end (POST /insights/queue/written?brand={{brand}}). If it stops because a post already covers the question, or any error occurs, log that result (with the id) and stop; do not run the publisher.
 
 STEP 3 - checks and PR. Run the blog-publisher agent (definition: {{agents_dir}}/blog-publisher.md) for brand {{brand}} on that draft, Steps 1 to 4: SEO/AEO pass, hero-image rule, checks, then open a normal (not draft) PR from blog/<slug> into main. The PR may only contain {{posts_dir}}/<slug>.mdx and {{images_dir}}/<slug>.jpg. Do not run its Step 5, never call the Buffer API, never read the Buffer token. Do NOT merge, and do not wait for CI: the wrapper does both. Where its rules say "ask JP" or "needs JP's go" (Unsplash download, service post with no real photo), do not ask: record it in "holds". If the publisher cannot finish or any of its checks fails, leave the PR or draft as it is and record why in "holds". Never commit to main directly.
 
