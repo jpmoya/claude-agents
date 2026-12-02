@@ -418,3 +418,23 @@ blog-writer reads from the approved queue only. `GET /insights/queue/next` (bear
 insight in order as JSON, or 204 when nothing is approved. `POST /insights/queue/written` (bearer, `{"id": ...}`)
 marks it written so it leaves the queue; it is idempotent. The source is `seed-insights.md` for now; the queue
 switches to `content_items` when that table fills (see the Insights tab, #844).
+
+**Brands (#874).** Each brand has its own queue and its own decisions. Every queue route takes an optional
+brand: `?brand=<b>` on `GET /insights/queue`, `GET /insights/queue/next`, `POST /insights/queue/push` and
+`POST /insights/queue/written`, and a hidden form field `brand` on `POST /insights/queue/decide` (the page puts it
+in every form; the query string is read only when the form carries no `brand`). A brand must match
+`^[a-z0-9][a-z0-9-]{0,31}$`, checked by pattern because the Worker cannot read the brand profiles. Anything else,
+including an empty or repeated value, is a 400 with body `bad brand` and no KV write. Auth is checked first.
+
+| Brand | Items key | State key |
+|---|---|---|
+| absent or `benjis` | `insights:queue:items` | `insights:queue:state` |
+| any other `<b>` | `insights:queue:<b>:items` | `insights:queue:<b>:state` |
+
+`benjis` (or no brand) behaves exactly as before. The bundled seed fills and backfills the `benjis` queue only:
+another brand with nothing pushed shows the empty queue and `/next` returns 204. There is no tab or link for
+another brand; its page is reached by query string (`/insights/queue?brand=field-services`), names the brand in
+the heading, and the decide redirect goes back to that URL. An invalid brand and a KV read or write failure on
+a queue key are sent through `captureError` (`src/capture.js`, the existing `SLACK_WEBHOOK_URL`) with `release`,
+`environment`, `route` and a `brand` tag (`invalid` for a rejected value, never the raw input); a KV failure
+answers 500.

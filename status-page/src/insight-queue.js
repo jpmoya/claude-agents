@@ -22,15 +22,45 @@
 // restore from skipped; reorder (up|down) from approved, a no-op at the edge; written from approved
 // (idempotent once written). Unknown ids are 404. Written items never come back into the queue,
 // because the seed push only replaces `items` and the state entry survives it.
+//
+// Brands (#874): every queue route takes an optional brand. Absent or `benjis` uses the two keys above,
+// unchanged; any other brand <b> gets its own pair, insights:queue:<b>:items and
+// insights:queue:<b>:state, with no bundled seed. The Worker cannot read the brand profiles, so a
+// brand is validated by pattern only (INSIGHT_BRAND_RE).
 
 export const INSIGHT_QUEUE_ITEMS_KEY = "insights:queue:items";
 export const INSIGHT_QUEUE_STATE_KEY = "insights:queue:state";
+export const DEFAULT_INSIGHT_BRAND = "benjis";
+export const INSIGHT_BRAND_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const MAX_INSIGHT_QUEUE_PUSH_BYTES = 64 * 1024;
 
 export const INSIGHT_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const DECISION_ACTIONS = ["approve", "skip", "restore", "reorder"];
 export const DIRECTIONS = ["up", "down"];
 export const QUEUE_STATUSES = ["pending", "approved", "skipped", "written"];
+
+/**
+ * The brand a request names. Absent (null/undefined) is the default brand; anything that fails the
+ * pattern, including the empty string, is null (the caller answers 400 `bad brand`).
+ * @param {string | null | undefined} raw
+ * @returns {string | null}
+ */
+export function resolveInsightBrand(raw) {
+  if (raw === null || raw === undefined) return DEFAULT_INSIGHT_BRAND;
+  return typeof raw === "string" && INSIGHT_BRAND_RE.test(raw) ? raw : null;
+}
+
+/**
+ * The KV key pair for a validated brand. The default brand keeps the original keys.
+ * @param {string} brand
+ * @returns {{items: string, state: string}}
+ */
+export function insightQueueKeys(brand) {
+  if (brand === DEFAULT_INSIGHT_BRAND) {
+    return { items: INSIGHT_QUEUE_ITEMS_KEY, state: INSIGHT_QUEUE_STATE_KEY };
+  }
+  return { items: `insights:queue:${brand}:items`, state: `insights:queue:${brand}:state` };
+}
 
 const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const MAX_INSIGHTS = 50;

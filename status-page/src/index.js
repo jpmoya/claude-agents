@@ -4,7 +4,8 @@
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
 // POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, POST /insights/queue/push,
 // GET /insights/queue, POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written
-// (src/insight-queue.js), GET /robots.txt, GET /login, GET /auth/callback, else 404.
+// (src/insight-queue.js; each takes an optional brand, #874), GET /robots.txt, GET /login,
+// GET /auth/callback, else 404.
 // X-Robots-Tag: noindex is applied in one place to every response.
 //
 // POST /beat auth is unchanged: a pure-JS constant-time compare (XOR-accumulate, no early
@@ -51,7 +52,9 @@ import { renderInsightQueuePage } from "./insight-queue-render.js";
 import { SEED_INSIGHT_QUEUE } from "./insight-seed.js";
 import {
   INSIGHT_QUEUE_ITEMS_KEY,
-  INSIGHT_QUEUE_STATE_KEY,
+  DEFAULT_INSIGHT_BRAND,
+  resolveInsightBrand,
+  insightQueueKeys,
   MAX_INSIGHT_QUEUE_PUSH_BYTES,
   INSIGHT_ID_RE,
   normalizeQueuePush,
@@ -626,11 +629,16 @@ function isBearerAuthorized(request, env) {
   return okMac || okVm;
 }
 
-async function readQueueRecords(env) {
+/** The KV pair for `brand`. Only the default brand is filled from the bundled seed. */
+async function readQueueRecords(env, brand) {
+  const keys = insightQueueKeys(brand);
   const [items, state] = await Promise.all([
-    env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY),
-    env.STATUS.get(INSIGHT_QUEUE_STATE_KEY),
+    env.STATUS.get(keys.items),
+    env.STATUS.get(keys.state),
   ]);
+  if (brand !== DEFAULT_INSIGHT_BRAND) {
+    return { items: loadQueueItems(items), state: loadQueueState(state) };
+  }
   return { items: await ensureQueueSeeded(env, items), state: loadQueueState(state) };
 }
 
@@ -638,7 +646,7 @@ async function readQueueRecords(env) {
  * A fresh deploy fills the queue on its own: when no items have ever been stored, the bundled seed
  * (src/insight-seed.js, generated from seed/seed-insights.md) is written once and used. A stored list
  * is never touched, so approve/skip decisions in the state key always survive. A corrupt stored
- * value is left alone (the page shows empty) rather than overwritten.
+ * value is left alone (the page shows empty) rather than overwritten. Default brand only.
  * @returns {Promise<ReturnType<typeof loadQueueItems>>}
  */
 async function ensureQueueSeeded(env, raw) {
@@ -652,14 +660,56 @@ async function ensureQueueSeeded(env, raw) {
 const EMPTY_QUEUE_ITEMS = { generated_at: null, insights: [], received_at: null };
 
 /**
- * POST /insights/queue/push — the Mac's seed push (skills/orchestrate/push-insight-queue.sh). Bearer
- * auth and rate limiter as /learnings/push. Replaces the item list only; decisions in the state key
- * are never touched. KV is written only when the item list actually changed.
+ * The brand named by a list of raw values (query `brand` or the decide form's `brand` field): none is
+ * the default brand, one is validated by pattern, more than one is invalid. Returns null when invalid.
  */
-async function handleInsightQueuePush(request, env) {
+function brandFromValues(values) {
+  if (values.length === 0) return DEFAULT_INSIGHT_BRAND;
+  if (values.length > 1) return null;
+  return resolveInsightBrand(values[0]);
+}
+
+function insightQueueTags(env, route, brand) {
+  return { release: env.RELEASE, environment: env.ENVIRONMENT, route, brand };
+}
+
+/**
+ * 400 `bad brand`. Captured with a fixed `invalid` brand tag: the raw value is caller-controlled
+ * text and never goes to Slack.
+ */
+async function badBrandResponse(env, route) {
+  await captureError(
+    { name: "insight-queue-bad-brand" },
+    insightQueueTags(env, route, "invalid"),
+    env,
+  );
+  return noindexResponse("bad brand", {
+    status: 400,
+    headers: { "Content-Type": "text/plain" },
+  });
+}
+
+/** A KV read/write failure on a queue key: captured with the brand tag, answered with a 500. */
+async function insightQueueFailure(err, env, route, brand) {
+  await captureError(err, insightQueueTags(env, route, brand), env);
+  return noindexResponse("Internal error", {
+    status: 500,
+    headers: { "Content-Type": "text/plain" },
+  });
+}
+
+/**
+ * POST /insights/queue/push[?brand=<b>] — the Mac's seed push (skills/orchestrate/push-insight-queue.sh).
+ * Bearer auth and rate limiter as /learnings/push. Replaces the brand's item list only; decisions in the
+ * state key are never touched. KV is written only when the item list actually changed.
+ */
+async function handleInsightQueuePush(request, env, url) {
+  const route = "/insights/queue/push";
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
   if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+  const brand = brandFromValues(url.searchParams.getAll("brand"));
+  if (!brand) return badBrandResponse(env, route);
 
   const rawBody = await request.text();
   const byteLength = new TextEncoder().encode(rawBody).length;
@@ -675,23 +725,40 @@ async function handleInsightQueuePush(request, env) {
   const snapshot = normalizeQueuePush(parsed);
   if (!snapshot) return noindexResponse(null, { status: 400 });
 
-  const stored = loadQueueItems(await env.STATUS.get(INSIGHT_QUEUE_ITEMS_KEY), SEED_INSIGHT_QUEUE);
-  if (!stored || JSON.stringify(stored.insights) !== JSON.stringify(snapshot.insights)) {
-    await env.STATUS.put(
-      INSIGHT_QUEUE_ITEMS_KEY,
-      JSON.stringify({ ...snapshot, received_at: new Date().toISOString() }),
-    );
+  const keys = insightQueueKeys(brand);
+  const seed = brand === DEFAULT_INSIGHT_BRAND ? SEED_INSIGHT_QUEUE : null;
+  try {
+    const stored = loadQueueItems(await env.STATUS.get(keys.items), seed);
+    if (!stored || JSON.stringify(stored.insights) !== JSON.stringify(snapshot.insights)) {
+      await env.STATUS.put(
+        keys.items,
+        JSON.stringify({ ...snapshot, received_at: new Date().toISOString() }),
+      );
+    }
+  } catch (err) {
+    return insightQueueFailure(err, env, route, brand);
   }
   return noindexResponse(null, { status: 204 });
 }
 
-/** GET /insights/queue — the grouped queue. `no-store`, like the other human pages. */
-async function handleInsightQueuePage(env) {
-  const { items, state } = await readQueueRecords(env);
-  const snapshot = items ?? EMPTY_QUEUE_ITEMS;
-  const view = buildQueueView(snapshot, state);
+/**
+ * GET /insights/queue[?brand=<b>] — the grouped queue. `no-store`, like the other human pages. Another
+ * brand's page is reachable only by its query string; it names the brand in the heading.
+ */
+async function handleInsightQueuePage(env, url) {
+  const route = "/insights/queue";
+  const brand = brandFromValues(url.searchParams.getAll("brand"));
+  if (!brand) return badBrandResponse(env, route);
+  let records;
+  try {
+    records = await readQueueRecords(env, brand);
+  } catch (err) {
+    return insightQueueFailure(err, env, route, brand);
+  }
+  const snapshot = records.items ?? EMPTY_QUEUE_ITEMS;
+  const view = buildQueueView(snapshot, records.state);
   return noindexResponse(
-    renderInsightQueuePage(view, { totalItems: snapshot.insights.length }),
+    renderInsightQueuePage(view, { totalItems: snapshot.insights.length, brand }),
     {
       status: 200,
       headers: {
@@ -703,18 +770,25 @@ async function handleInsightQueuePage(env) {
 }
 
 /**
- * POST /insights/queue/decide — session-gated plain form (id, action, direction), the same pattern
- * as /learnings/edit: SameSite=Lax blocks a cross-site POST from carrying the cookie, and the
- * response is a 303 back to the page. 400 for a malformed body, 404 for an unknown id, 409 for a
- * transition the state doesn't allow.
+ * POST /insights/queue/decide — session-gated plain form (id, action, direction, and `brand` for a
+ * brand other than the default, carried by the page's hidden field), the same pattern as
+ * /learnings/edit: SameSite=Lax blocks a cross-site POST from carrying the cookie, and the response
+ * is a 303 back to that brand's page. 400 for a malformed body or brand, 404 for an unknown id, 409
+ * for a transition the state doesn't allow.
  */
-async function handleInsightQueueDecide(request, env, email) {
+async function handleInsightQueueDecide(request, env, email, url) {
+  const route = "/insights/queue/decide";
   let form;
   try {
     form = await request.formData();
   } catch {
     return noindexResponse(null, { status: 400 });
   }
+  const formBrands = form.getAll("brand");
+  const brand = brandFromValues(
+    formBrands.length ? formBrands : url.searchParams.getAll("brand"),
+  );
+  if (!brand) return badBrandResponse(env, route);
   const field = (name) => {
     const value = form.get(name);
     return typeof value === "string" ? value : undefined;
@@ -726,33 +800,49 @@ async function handleInsightQueueDecide(request, env, email) {
   };
   if (!isValidDecision(decision)) return noindexResponse(null, { status: 400 });
 
-  const { items, state } = await readQueueRecords(env);
-  const result = applyDecision(
-    items ?? EMPTY_QUEUE_ITEMS,
-    state,
-    decision,
-    email,
-    new Date().toISOString(),
-  );
-  if (result.error) return noindexResponse(null, { status: result.error });
-  if (JSON.stringify(result.state) !== JSON.stringify(state)) {
-    await env.STATUS.put(INSIGHT_QUEUE_STATE_KEY, JSON.stringify(result.state));
+  try {
+    const { items, state } = await readQueueRecords(env, brand);
+    const result = applyDecision(
+      items ?? EMPTY_QUEUE_ITEMS,
+      state,
+      decision,
+      email,
+      new Date().toISOString(),
+    );
+    if (result.error) return noindexResponse(null, { status: result.error });
+    if (JSON.stringify(result.state) !== JSON.stringify(state)) {
+      await env.STATUS.put(insightQueueKeys(brand).state, JSON.stringify(result.state));
+    }
+  } catch (err) {
+    return insightQueueFailure(err, env, route, brand);
   }
-  return redirectTo("/insights/queue", 303);
+  const back =
+    brand === DEFAULT_INSIGHT_BRAND
+      ? "/insights/queue"
+      : `/insights/queue?brand=${encodeURIComponent(brand)}`;
+  return redirectTo(back, 303);
 }
 
 /**
- * GET /insights/queue/next — bearer auth, for blog-writer. 200 with the first approved item in
- * order as JSON, or 204 when nothing is approved (blog-writer then stops with "no approved
- * insights"). `no-store`: the same item is returned until it is marked written.
+ * GET /insights/queue/next[?brand=<b>] — bearer auth, for blog-writer. 200 with the brand's first
+ * approved item in order as JSON, or 204 when nothing is approved (blog-writer then stops with "no
+ * approved insights"). `no-store`: the same item is returned until it is marked written.
  */
-async function handleInsightQueueNext(request, env) {
+async function handleInsightQueueNext(request, env, url) {
+  const route = "/insights/queue/next";
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
   if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+  const brand = brandFromValues(url.searchParams.getAll("brand"));
+  if (!brand) return badBrandResponse(env, route);
 
-  const { items, state } = await readQueueRecords(env);
-  const next = nextApproved(items ?? EMPTY_QUEUE_ITEMS, state);
+  let next;
+  try {
+    const { items, state } = await readQueueRecords(env, brand);
+    next = nextApproved(items ?? EMPTY_QUEUE_ITEMS, state);
+  } catch (err) {
+    return insightQueueFailure(err, env, route, brand);
+  }
   if (!next) return noindexResponse(null, { status: 204 });
   return noindexResponse(JSON.stringify(next), {
     status: 200,
@@ -764,14 +854,17 @@ async function handleInsightQueueNext(request, env) {
 }
 
 /**
- * POST /insights/queue/written — bearer auth, JSON body { id }. Marks an approved item written so
- * it leaves the queue. Idempotent for an item already written. 400 for a malformed body, 404 for an
- * unknown id, 409 for an item that was never approved.
+ * POST /insights/queue/written[?brand=<b>] — bearer auth, JSON body { id }. Marks an approved item
+ * written so it leaves the brand's queue. Idempotent for an item already written. 400 for a malformed
+ * body or brand, 404 for an unknown id, 409 for an item that was never approved.
  */
-async function handleInsightQueueWritten(request, env) {
+async function handleInsightQueueWritten(request, env, url) {
+  const route = "/insights/queue/written";
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
   if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+  const brand = brandFromValues(url.searchParams.getAll("brand"));
+  if (!brand) return badBrandResponse(env, route);
 
   let parsed;
   try {
@@ -783,11 +876,15 @@ async function handleInsightQueueWritten(request, env) {
   if (typeof id !== "string" || !INSIGHT_ID_RE.test(id))
     return noindexResponse(null, { status: 400 });
 
-  const { items, state } = await readQueueRecords(env);
-  const result = markWritten(items ?? EMPTY_QUEUE_ITEMS, state, id, new Date().toISOString());
-  if (result.error) return noindexResponse(null, { status: result.error });
-  if (JSON.stringify(result.state) !== JSON.stringify(state)) {
-    await env.STATUS.put(INSIGHT_QUEUE_STATE_KEY, JSON.stringify(result.state));
+  try {
+    const { items, state } = await readQueueRecords(env, brand);
+    const result = markWritten(items ?? EMPTY_QUEUE_ITEMS, state, id, new Date().toISOString());
+    if (result.error) return noindexResponse(null, { status: result.error });
+    if (JSON.stringify(result.state) !== JSON.stringify(state)) {
+      await env.STATUS.put(insightQueueKeys(brand).state, JSON.stringify(result.state));
+    }
+  } catch (err) {
+    return insightQueueFailure(err, env, route, brand);
   }
   return noindexResponse(null, { status: 204 });
 }
@@ -1068,19 +1165,19 @@ export default {
     if (url.pathname === "/insights/queue/push") {
       if (request.method !== "POST")
         return noindexResponse(null, { status: 405 });
-      return handleInsightQueuePush(request, env);
+      return handleInsightQueuePush(request, env, url);
     }
 
     if (url.pathname === "/insights/queue/next") {
       if (request.method !== "GET")
         return noindexResponse(null, { status: 405 });
-      return handleInsightQueueNext(request, env);
+      return handleInsightQueueNext(request, env, url);
     }
 
     if (url.pathname === "/insights/queue/written") {
       if (request.method !== "POST")
         return noindexResponse(null, { status: 405 });
-      return handleInsightQueueWritten(request, env);
+      return handleInsightQueueWritten(request, env, url);
     }
 
     if (url.pathname === "/insights/queue/decide") {
@@ -1088,14 +1185,14 @@ export default {
         return noindexResponse(null, { status: 405 });
       const email = await requireSession(request, env);
       if (!email) return redirectTo("/login");
-      return handleInsightQueueDecide(request, env, email);
+      return handleInsightQueueDecide(request, env, email, url);
     }
 
     if (url.pathname === "/insights/queue") {
       if (request.method !== "GET")
         return noindexResponse(null, { status: 405 });
       if (!(await requireSession(request, env))) return redirectTo("/login");
-      return handleInsightQueuePage(env);
+      return handleInsightQueuePage(env, url);
     }
 
     if (url.pathname === "/login") {
