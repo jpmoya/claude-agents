@@ -17,9 +17,10 @@
 #                as before brands existed (#874); the status page maps no brand to benjis.
 #   --dry-run    print the snapshot JSON to stdout; no network call, no config needed
 #
-# Silent no-op (exit 0) when STATUS_PUSH_URL/STATUS_PUSH_TOKEN are not configured, the profile cannot be read
-# or the file is missing, the same fail-quiet rule as push-learnings.sh. Exit 2 on a usage error (unknown flag,
-# a brand that is not a profile directory name). Never prints the token.
+# Silent no-op (exit 0) when STATUS_PUSH_URL/STATUS_PUSH_TOKEN are not configured, or when the benjis seed file
+# is missing, the same fail-quiet rule as push-learnings.sh (unchanged from before #874). Exit 2, with a message on
+# stderr and nothing pushed, on a usage error: an unknown flag, a bad brand name, a brand whose profile cannot be
+# read or has no seed_file, or a missing seed file for a brand other than benjis. Never prints the token.
 
 DEFAULT_BRAND=benjis
 DRY_RUN=0
@@ -43,16 +44,27 @@ if [ -z "$FILE" ]; then
   # The profile's seed_file, relative to ~/dev (benjis: benjis-content-engine/docs/research/seed-insights.md,
   # the pre-#874 default path).
   REPO_DIR=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
-  SEED_REL="$(set -o pipefail; python3 -I "$REPO_DIR/content/engine/profile.py" "$BRAND" \
-    | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["seed_file"])')" || exit 0
+  # profile.py names the failing field on stderr itself; a brand that has no readable profile is a usage error,
+  # not a quiet success.
+  if ! SEED_REL="$(set -o pipefail; python3 -I "$REPO_DIR/content/engine/profile.py" "$BRAND" \
+    | python3 -I -c 'import json, sys; v = json.load(sys.stdin).get("seed_file"); print(v if isinstance(v, str) else "")' \
+      2>/dev/null)"; then
+    echo "push-insight-queue.sh: cannot read the brand profile '$BRAND' (content/brands/$BRAND/profile.yml); nothing pushed" >&2
+    exit 2
+  fi
   case "$SEED_REL" in
-    "") exit 0 ;;
+    "") echo "push-insight-queue.sh: brand profile '$BRAND' has no seed_file; nothing pushed" >&2; exit 2 ;;
     /*) FILE=$SEED_REL ;;
     *) FILE="$HOME/dev/$SEED_REL" ;;
   esac
 fi
 
-[ -f "$FILE" ] || exit 0
+if [ ! -f "$FILE" ]; then
+  # benjis keeps the pre-#874 rule: a missing seed file is a silent no-op. Another brand says what is missing.
+  [ "$BRAND" = "$DEFAULT_BRAND" ] && exit 0
+  echo "push-insight-queue.sh: no seed file for brand '$BRAND' at $FILE; nothing pushed" >&2
+  exit 2
+fi
 
 SNAPSHOT="$(python3 -I - "$FILE" <<'PY'
 import datetime

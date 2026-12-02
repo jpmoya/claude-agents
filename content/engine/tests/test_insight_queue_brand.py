@@ -116,9 +116,36 @@ class PushInsightQueueBrandTests(EngineCase):
         self.assertEqual(len(json.loads(r.stdout)["insights"]), 2)
         self.assertEqual(self.calls(), [])
 
-    def test_a_brand_with_no_seed_file_is_a_silent_no_op(self):
+    def test_a_brand_with_no_seed_file_is_a_usage_error(self):
         r = self.push(PUSH, "--brand", "field-services")
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("no seed file for brand 'field-services'", r.stderr)
+        self.assertIn("benjis-content-engine/docs/research/field-services/seed-insights.md", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_brand_with_no_profile_is_a_usage_error(self):
+        for args in (["--brand", "nope"], ["--dry-run", "--brand", "nope"]):
+            r = self.push(PUSH, *args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertEqual(r.stdout, "")
+            self.assertIn("cannot read the brand profile 'nope'", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_profile_with_an_empty_seed_file_is_a_usage_error(self):
+        d = self.profiles({"field-services": {"seed_file": ""}})
+        r = self.run_cmd(["bash", PUSH, "--brand", "field-services"], CONTENT_PROFILES_DIR=d,
+                         PATH=f"{self.bin}:{self.env()['PATH']}", CURL_LOG=self.curl_log)
+        self.assertEqual(r.returncode, 2)
+        self.assertRegex(r.stderr, r"brand profile 'field-services' has no seed_file|cannot read the brand profile")
+        self.assertEqual(self.calls(), [])
+
+    def test_benjis_with_a_missing_seed_file_stays_a_silent_no_op_as_before_874(self):
+        for script in (PRE_874, PUSH):
+            for args in ([], [str(self.tmp / "missing.md")], ["--dry-run"]):
+                r = self.push(script, *args)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), (script.name, args))
         self.assertEqual(self.calls(), [])
 
     def test_bad_brand_or_unknown_flag_is_a_usage_error_with_no_request(self):
