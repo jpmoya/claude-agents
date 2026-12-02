@@ -67,7 +67,7 @@ class ProfileTests(EngineCase):
         self.assertIs(p["enabled"], False)
         self.assertEqual(p["site"]["clone"], f"{h}/benjis-field-services")
         self.assertEqual(p["site"]["repo"], "Benjis-Plants/benjis-field-services")
-        self.assertEqual(p["domain"], "https://fieldservices.invalid")
+        self.assertEqual(p["domain"], "https://gocrewhero.com")
         self.assertEqual(p["cta"]["text_pattern"], "Book a demo →")
         self.assertEqual(p["cta"]["path"], "/demo")
         self.assertEqual([c["service"] for c in p["buffer"]["channels"]], ["linkedin"])

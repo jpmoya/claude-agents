@@ -1,16 +1,18 @@
-# Brand profile for Benji's Field Services (the software). Skeleton, disabled: cron skips it until JP enables
-# it (public accounts, possible Buffer seat cost). Read only through content/engine/profile.py.
+# Brand profile for CrewHero (the field service software, https://gocrewhero.com; company Crew Hero Inc.). The
+# directory and brand key stay `field-services`. Disabled: cron skips it until JP enables it (public accounts,
+# possible Buffer seat cost). Read only through content/engine/profile.py.
 brand: field-services
 enabled: false
-display_name: "Benji's Field Services"
-about: "Benji's Field Services (software for recurring-visit service companies, built and used by Benji's Plants)"
+display_name: "CrewHero"
+# how the social-copy prompt introduces the brand (the site's own line, gocrewhero.com/llms.txt)
+about: "CrewHero (field service software for recurring-visit businesses)"
 
 site:
   repo: Benjis-Plants/benjis-field-services
   clone: ~/benjis-field-services
   posts_dir: content/blog
   images_dir: public/images/blog
-domain: https://fieldservices.invalid   # placeholder: the hostname is not decided; .invalid never resolves
+domain: https://gocrewhero.com
 blog_path: /blog
 
 timezones:
@@ -31,13 +33,15 @@ logs:
   dir: ~/logs/blog-autopublish/field-services
 content_engine_dir: ~/dev/benjis-content-engine
 
-# relative to ~/dev; not written yet (rollout step 4)
-tone_file: benjis-content-engine/docs/brand/field-services/tone-of-voice.md
+# relative to ~/dev; seed_file not written yet (rollout step 4)
+tone_file: benjis-content-engine/docs/brand/tone-of-voice.md   # JP 2026-12-02: same tone as Benji's
 seed_file: benjis-content-engine/docs/research/field-services/seed-insights.md
 site_rules_file: benjis-field-services/docs/brand-voice.md
 
 buffer:
-  organization_id: null         # fails closed (BUFFER BLOCKED) until JP creates the organisation and it is pinned here
+  # social posting is off by JP's instruction (2026-12-02: "don't post anything to social just yet"); the null
+  # organisation makes the scheduler fail closed (BUFFER BLOCKED) until JP lifts it and an organisation is pinned here
+  organization_id: null
   token_keychain: buffer-benjis
   token_file: ~/.config/blog-pipeline/buffer.token
   channels:
@@ -53,7 +57,7 @@ cta:
   path: /demo
 
 alt_text:
-  banned_words: ["benji's", "benjis", "our"]
+  banned_words: ["benji's", "benjis", "our", "crewhero", "crew hero"]
 
 photos:
   drive_folder_id: null
