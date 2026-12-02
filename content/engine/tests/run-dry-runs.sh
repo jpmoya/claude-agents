@@ -11,7 +11,9 @@
 #   --capture        write the goldens instead of comparing (first capture only: goldens under
 #                    golden/benjis/ are never re-baselined, see issue #873 AC 5.1)
 #   --legacy-layout  also place the engine files under the fixture HOME's scripts/ dir with their
-#                    pre-#873 names (only the pre-#873 engine looked its siblings up there)
+#                    pre-#873 names, as install.sh does (the pre-#873 engine looked its siblings up there),
+#                    and run the weekly and social cases THROUGH those symlinks ($RUN_BLOG, $RUN_SOCIAL):
+#                    the outputs must match the same goldens byte for byte (AC 1.5)
 #   --keep           keep the temp dir and print its path
 #
 # Normalisation: the fixture HOME path -> <HOME>, the temp dir -> <WORK>, the repo path -> <REPO>,
@@ -19,6 +21,7 @@
 # -> <TS>. Computed timestamps such as Buffer dueAt values are kept, so slot changes show as a diff.
 # check.mjs needs gray-matter: CHECK_NODE_MODULES=<dir> must point at a node_modules holding it.
 # Each .out ends with "exit=<code>". Exit 0 = every case matches, 1 = a diff, 2 = usage/setup error.
+# Every case runs from an empty, unrelated temp dir (not the engine, the repo or the fixture HOME).
 set -u
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ENGINE=$(dirname "$HERE")
@@ -34,16 +37,27 @@ for a in "$@"; do
     *) echo "unknown flag $a" >&2; exit 2 ;;
   esac
 done
+LABEL=""; [ "$LEGACY" = 1 ] && LABEL=" (legacy layout)"
 FXD=$HERE/fixtures/$BRAND
 GOLD=$HERE/golden/$BRAND
 [ -n "$BRAND" ] && [ -f "$FXD/cases.sh" ] || { echo "usage: run-dry-runs.sh <brand> [--capture]; no fixtures at $FXD/cases.sh" >&2; exit 2; }
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/content-dry.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
-if [ "$KEEP" = 1 ]; then echo "work dir: $WORK"; else trap 'rm -rf "$WORK"' EXIT; fi
+CWD=$(mktemp -d "${TMPDIR:-/tmp}/content-dry-cwd.XXXXXX")
+CWD=$(cd "$CWD" && pwd -P)
+if [ "$KEEP" = 1 ]; then echo "work dir: $WORK"; trap 'rm -rf "$CWD"' EXIT; else trap 'rm -rf "$WORK" "$CWD"' EXIT; fi
 FX_HOME=$WORK/home
 OUT=$WORK/out
 mkdir -p "$OUT"
+# What cases.sh runs for the weekly and the social job. --legacy-layout: the old home scripts-dir names (symlinks).
+if [ "$LEGACY" = 1 ]; then
+  RUN_BLOG=$FX_HOME/scripts/run-daily-blog.sh
+  RUN_SOCIAL=("$FX_HOME/scripts/run-blog-social-scheduler.sh")
+else
+  RUN_BLOG=$ENGINE/run-blog.sh
+  RUN_SOCIAL=(python3 -I "$ENGINE/blog_social_scheduler.py")
+fi
 SITE_REL=""
 CASES=()
 
@@ -74,7 +88,7 @@ build_home() {  # fresh fixture HOME for one case
 
 normalise() {
   sed -E \
-    -e "s#$FX_HOME#<HOME>#g" -e "s#$WORK#<WORK>#g" -e "s#$REPO#<REPO>#g" \
+    -e "s#$FX_HOME#<HOME>#g" -e "s#$WORK#<WORK>#g" -e "s#$CWD#<CWD>#g" -e "s#$REPO#<REPO>#g" \
     -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z /<TS> /' \
     -e 's/("generated_at": ?")[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z"/\1<TS>"/'
 }
@@ -88,7 +102,10 @@ run_case() {
   shift
   build_home
   CASES+=("$name")
-  ( cd "$WORK" && env -i HOME="$FX_HOME" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$WORK" "${vars[@]}" "$@" ) >"$WORK/raw" 2>&1
+  if [ "$LEGACY" = 1 ] && { [ ! -L "$RUN_BLOG" ] || [ ! -L "${RUN_SOCIAL[0]}" ]; }; then
+    echo "FAIL $BRAND/$name: legacy symlinks missing under $FX_HOME/scripts" >&2; exit 2
+  fi
+  ( cd "$CWD" && env -i HOME="$FX_HOME" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$WORK" "${vars[@]}" "$@" ) >"$WORK/raw" 2>&1
   local rc=$?
   { normalise <"$WORK/raw"; echo "exit=$rc"; } >"$OUT/$name.out"
 }
@@ -106,12 +123,12 @@ fi
 fail=0
 for c in "${CASES[@]}"; do
   if [ ! -f "$GOLD/$c.out" ]; then
-    echo "FAIL $BRAND/$c: no golden at $GOLD/$c.out"; fail=1; continue
+    echo "FAIL $BRAND/$c$LABEL: no golden at $GOLD/$c.out"; fail=1; continue
   fi
   if diff -u "$GOLD/$c.out" "$OUT/$c.out" >"$WORK/diff"; then
-    echo "ok   $BRAND/$c"
+    echo "ok   $BRAND/$c$LABEL"
   else
-    echo "FAIL $BRAND/$c"; cat "$WORK/diff"; fail=1
+    echo "FAIL $BRAND/$c$LABEL"; cat "$WORK/diff"; fail=1
   fi
 done
 for g in "$GOLD"/*.out; do
@@ -119,5 +136,5 @@ for g in "$GOLD"/*.out; do
   n=$(basename "$g" .out)
   printf '%s\n' "${CASES[@]}" | grep -qxF "$n" || { echo "FAIL $BRAND/$n: golden has no case"; fail=1; }
 done
-[ "$fail" = 0 ] && echo "all ${#CASES[@]} $BRAND dry-run case(s) match their goldens"
+[ "$fail" = 0 ] && echo "all ${#CASES[@]} $BRAND$LABEL dry-run case(s) match their goldens"
 exit "$fail"

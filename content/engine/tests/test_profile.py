@@ -101,6 +101,12 @@ class ProfileTests(EngineCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("cadence.hour", r.stderr)
 
+    def test_pin_me_placeholder_org_is_rejected(self):
+        d = self.profiles({"benjis": {"buffer.organization_id": "PIN_ME"}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("buffer.organization_id: PIN_ME is a placeholder", r.stderr)
+
     def test_cadence_hour_must_fit_13_or_14_utc_in_both_dst_states(self):
         for tz, hour, ok in [("America/Toronto", 9, True), ("America/Toronto", 8, False),
                              ("America/Toronto", 10, False), ("Europe/Madrid", 15, True), ("Europe/Madrid", 16, False), ("UTC", 13, True)]:
@@ -168,6 +174,26 @@ class CiProfilesStageTests(EngineCase):
     def test_valid_profiles_pass_the_ci_profiles_stage(self):
         r = self.run_cmd(["bash", ENGINE / "tests/ci.sh", "profiles"], CONTENT_PROFILES_DIR=self.profiles())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class CiPreflightTests(EngineCase):
+    """ci.sh stops with a clear message, before any dry-run or unit test, when gray-matter is not reachable."""
+
+    def test_missing_or_empty_check_node_modules_fails_the_preflight(self):
+        empty = self.tmp / "empty-node-modules"
+        empty.mkdir()
+        for stage in ("dry-runs", "unit", "all"):
+            for extra in ({}, {"CHECK_NODE_MODULES": empty}):
+                r = self.run_cmd(["bash", ENGINE / "tests/ci.sh", stage], **extra)
+                self.assertEqual(r.returncode, 2, (stage, extra, r.stdout + r.stderr))
+                self.assertIn("FAIL preflight: CHECK_NODE_MODULES must point at a node_modules dir holding gray-matter",
+                              r.stderr)
+                self.assertNotIn("ok   ", r.stdout)
+
+    def test_profiles_and_grep_stages_need_no_node_modules(self):
+        for stage in ("profiles", "grep"):
+            r = self.run_cmd(["bash", ENGINE / "tests/ci.sh", stage])
+            self.assertEqual(r.returncode, 0, (stage, r.stdout + r.stderr))
 
 
 if __name__ == "__main__":

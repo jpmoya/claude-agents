@@ -216,6 +216,59 @@ class LiveSchedulerTests(EngineCase):
         self.assertEqual(out["calls"], [])
 
 
+class DisabledProfileBufferTests(SchedulerFixtureCase):
+    """A disabled profile never reaches Buffer: non-dry it stops at once; dry-run reads Buffer only from a fixture."""
+
+    def setUp(self):
+        super().setUp()
+        self.token_dir = self.tmp / "token-is-a-directory"  # any attempt to read the token fails loudly
+        self.token_dir.mkdir()
+        self.fs = self.profiles({"field-services": {"buffer.organization_id": PINNED,
+                                                    "buffer.token_file": str(self.token_dir)}})
+
+    def test_dry_run_without_a_buffer_fixture_does_not_read_buffer(self):
+        r = self.run_cmd([ENGINE / "run-social.sh", "--brand", "field-services", "--dry-run", "--no-gate"],
+                         CONTENT_PROFILES_DIR=self.fs, **self.files)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("profile field-services disabled: Buffer not read", r.stdout)
+        self.assertNotIn("BUFFER BLOCKED", r.stdout)
+        self.assertNotIn("WOULD SCHEDULE", r.stdout)
+        self.assertEqual(self.events(), [])
+
+    def test_dry_run_never_calls_the_buffer_api(self):
+        driver = textwrap.dedent("""\
+            import json, sys
+            sys.path.insert(0, sys.argv[1])
+            sys.argv = ["blog_social_scheduler.py", "--dry-run", "--no-gate", "--brand", "field-services"]
+            import blog_social_scheduler as s
+            calls = []
+            s.gql = lambda q, v=None: calls.append(q) or {}
+            s.buffer_snapshot = lambda: calls.append("snapshot") or ({}, [], None)
+            rc = s.main()
+            print(json.dumps({"rc": rc, "calls": calls}))
+            """)
+        (self.tmp / "driver.py").write_text(driver)
+        r = self.run_cmd(["python3", "-I", self.tmp / "driver.py", ENGINE], CONTENT_PROFILES_DIR=self.fs, **self.files)
+        out = json.loads(r.stdout.splitlines()[-1])
+        self.assertEqual(out, {"rc": 0, "calls": []}, r.stdout + r.stderr)
+
+    def test_dry_run_with_a_buffer_fixture_still_reads_the_fixture(self):
+        r = self.sched("field-services", self.buffer([{"id": PINNED, "channels": channels(PINNED), "posts": []}]),
+                       profiles=self.fs)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Buffer not read", r.stdout)
+        self.assertIn("WOULD SCHEDULE", r.stdout)
+
+    def test_non_dry_scheduler_stops_before_anything_else(self):
+        r = self.run_cmd([sys.executable, "-I", SCHED, "--no-gate", "--brand", "field-services"],
+                         CONTENT_PROFILES_DIR=self.fs, PATH="/nonexistent")  # no gh, git or curl reachable either
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        log = (self.home / "logs/blog-autopublish/field-services/social-scheduler.log")
+        self.assertIn("profile field-services disabled", log.read_text() if log.exists() else r.stderr)
+        self.assertNotIn("BUFFER", (log.read_text() if log.exists() else "") + r.stderr)
+        self.assertEqual(self.events(), [])
+
+
 class ScrubTests(unittest.TestCase):
     def test_scheduler_scrub_hides_the_loaded_token(self):
         r = subprocess.run(["python3", "-I", "-c", textwrap.dedent(f"""\

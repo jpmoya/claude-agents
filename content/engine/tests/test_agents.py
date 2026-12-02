@@ -45,6 +45,7 @@ INVENTORY = [
     ("blog-writer.md", "Write the draft to `benjis-newwebsite/content/blog/<slug>.mdx`", "profile.yml",
      "clone: ~/dev/benjis-newwebsite"),
     ("blog-writer.md", "today's date (Vancouver timezone)", "profile.yml", "post_date: America/Vancouver"),
+    ("blog-publisher.md", "Use `www`, because the apex redirects", "rules.md", "use `www`, because the apex redirects"),
     ("blog-publisher.md", "--repo jpmoya/benjis-newwebsite", "profile.yml", "repo: Benjis-Plants/benjis-newwebsite"),
     ("blog-publisher.md", "The only agent that prepares Benji's blog content", "profile.yml", "display_name: \"Benji's\""),
     ("blog-publisher.md", "Benji's photos first, then free Unsplash", "profile.yml", "stock_policy: unsplash-fallback"),

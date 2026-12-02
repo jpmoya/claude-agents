@@ -73,6 +73,7 @@ CAD_LABEL = CAD_HOUR = None
 SLOT_H = SLOT_M = EX1_DAYS = EX2_WEEKDAY = None
 CHANNELS_WANTED, NEEDS_IMAGE = (), set()
 RULES = ""
+ENABLED = False
 DRY = "--dry-run" in sys.argv
 NOGATE = "--no-gate" in sys.argv
 _token = None
@@ -102,8 +103,9 @@ def configure(p):
     """Point every module-level setting at one validated brand profile."""
     global BRAND, DEFAULT_BRAND, REPO, SITE, BLOG, POSTS_DIR, IMAGES_URL, USER_AGENT, ORG_ID, ABOUT, CADENCE_TZ, SOCIAL_TZ
     global SITE_CLONE, STATE_FILE, LOG, TOKEN_FILE, CAD_LABEL, CAD_HOUR, SLOT_H, SLOT_M, EX1_DAYS, EX2_WEEKDAY
-    global CHANNELS_WANTED, NEEDS_IMAGE, RULES
+    global CHANNELS_WANTED, NEEDS_IMAGE, RULES, ENABLED
     d = p["derived"]
+    ENABLED = p["enabled"]
     BRAND, DEFAULT_BRAND = p["brand"], d["default_brand"]
     REPO, SITE, BLOG = p["site"]["repo"], p["domain"], d["blog_url"][len(p["domain"]):]
     POSTS_DIR, IMAGES_URL, USER_AGENT = p["site"]["posts_dir"], d["images_url_path"], p["user_agent"]
@@ -488,6 +490,9 @@ def main():
         configure(brand_profile.load(brand))
     except brand_profile.ProfileError as e:
         return brand_profile.fail(brand, str(e))
+    if not ENABLED and not DRY:
+        log(f"profile {BRAND} disabled")
+        return 0
     now_utc = datetime.now(UTC)
     now_cad = now_utc.astimezone(CADENCE_TZ)
     if dry_env("SCHED_NOW"):
@@ -558,6 +563,9 @@ def main():
         if not todo:
             continue
         if chans is None:
+            if not ENABLED and not dry_env("SCHED_BUFFER_FILE"):  # dry-run of a disabled profile: no live Buffer read
+                log(f"profile {BRAND} disabled: Buffer not read (dry-run without SCHED_BUFFER_FILE)")
+                return 0
             try:
                 chans, posts, org = buffer_snapshot()
             except OrgBlocked:

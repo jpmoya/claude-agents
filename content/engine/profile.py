@@ -125,6 +125,8 @@ def validate(p, brand):
     if _req(p, "cadence.min_days_between_posts", int) < 0:
         raise ProfileError("cadence.min_days_between_posts: must be >= 0")
     org = _req(p, "buffer.organization_id", str, allow_none=True)
+    if org == "PIN_ME":
+        raise ProfileError("buffer.organization_id: PIN_ME is a placeholder; pin the real organisation id or use null")
     if org is not None and not re.fullmatch(r"[A-Za-z0-9_-]+", org):
         raise ProfileError("buffer.organization_id: must be an id or null")
     chans = _req(p, "buffer.channels", list)

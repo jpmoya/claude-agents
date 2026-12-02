@@ -1,10 +1,12 @@
 #!/bin/bash
 # content/engine/tests/ci.sh [profiles|dry-runs|grep|unit|all] — what .github/workflows/content-engine.yml runs.
 #   profiles  profile.py <b> for EVERY directory under the profiles dir (enabled or not); any failure fails
-#   dry-runs  tests/run-dry-runs.sh <b> for every profile directory
+#   dry-runs  tests/run-dry-runs.sh <b> and <b> --legacy-layout (through the old home scripts-dir symlink names) for every
+#             profile directory
 #   grep      AC 1.2 and AC 2.2: no paths into the old home scripts dir and no brand word in the engine, the blog agents or the checker
 #   unit      python unittest (tests/test_*.py) and the node checker tests (tests/check.test.mjs)
-# The profiles dir is content/brands, or $CONTENT_PROFILES_DIR. check.mjs needs CHECK_NODE_MODULES (gray-matter).
+# The profiles dir is content/brands, or $CONTENT_PROFILES_DIR. check.mjs needs CHECK_NODE_MODULES (gray-matter):
+# dry-runs, unit and all stop first (exit 2) when it is not set up.
 set -u
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ENGINE=$(dirname "$HERE")
@@ -26,7 +28,19 @@ stage_profiles() {
 
 stage_dry_runs() {
   local b
-  for b in $(brands); do "$HERE/run-dry-runs.sh" "$b" || rc=1; done
+  for b in $(brands); do
+    "$HERE/run-dry-runs.sh" "$b" || rc=1
+    "$HERE/run-dry-runs.sh" "$b" --legacy-layout || rc=1
+  done
+}
+
+preflight() {  # check.mjs (dry-run "check" cases, check.test.mjs) imports gray-matter from CHECK_NODE_MODULES
+  if [ -z "${CHECK_NODE_MODULES:-}" ] || [ ! -f "$CHECK_NODE_MODULES/gray-matter/package.json" ]; then
+    echo "FAIL preflight: CHECK_NODE_MODULES must point at a node_modules dir holding gray-matter" \
+         "(now: '${CHECK_NODE_MODULES:-unset}'); npm install --prefix <dir> gray-matter@4.0.3, then CHECK_NODE_MODULES=<dir>/node_modules" >&2
+    exit 2
+  fi
+  echo "ok   preflight: gray-matter in $CHECK_NODE_MODULES"
 }
 
 stage_grep() {
@@ -43,6 +57,9 @@ stage_unit() {
   node --test "$HERE/check.test.mjs" || rc=1
 }
 
+case "$STAGE" in
+  dry-runs|unit|all) preflight ;;
+esac
 case "$STAGE" in
   profiles) stage_profiles ;;
   dry-runs) stage_dry_runs ;;

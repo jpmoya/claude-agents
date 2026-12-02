@@ -25,6 +25,11 @@ The seed row's `angle` is the Benji's angle (what care visits see, what an insta
 
 - Care is optional. Live plants get "care visits"; artificial plants get "refresh visits".
 
+## Links
+
+- Check `serviceLink` and every internal link on the profile `domain` host, https://www.benjis.com:
+  use `www`, because the apex redirects (benjis.com -> www.benjis.com).
+
 ## Closing section
 
 - The last `##` section says how Benji's team helps with the problem or insight the post discusses, in what the team

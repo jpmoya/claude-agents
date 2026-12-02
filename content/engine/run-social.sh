@@ -13,11 +13,12 @@ for a in "$@"; do
   case "$a" in --brand=*) BRAND="${a#--brand=}" ;; esac
   prev="$a"
 done
+PROFILE_SH="$(python3 -I "$ENGINE/profile.py" ${BRAND:+"$BRAND"} --shell)" || exit 2
+eval "$PROFILE_SH"
+# a dry-run of a disabled profile still runs; the scheduler then never reads Buffer unless SCHED_BUFFER_FILE is set
 case " $* " in
   *" --dry-run "*) exec python3 -I "$ENGINE/blog_social_scheduler.py" "$@" ;;
 esac
-PROFILE_SH="$(python3 -I "$ENGINE/profile.py" ${BRAND:+"$BRAND"} --shell)" || exit 2
-eval "$PROFILE_SH"
 if [ "$P_ENABLED" != 1 ]; then echo "profile $P_BRAND disabled"; exit 0; fi
 LOGDIR="$P_LOGS_DIR"; mkdir -p "$LOGDIR"
 exec flock -n "$LOGDIR/social-scheduler.lock" python3 -I "$ENGINE/blog_social_scheduler.py" "$@" >/dev/null 2>>"$LOGDIR/social-scheduler.log"
