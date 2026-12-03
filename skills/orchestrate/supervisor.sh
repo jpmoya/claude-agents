@@ -115,8 +115,9 @@ _tick_exit() {
 touch_held() { touch "$1"; rm -f "${1%.held}.startgate"; slog "[held-touch] path=$1 caller=${FUNCNAME[1]:-main}:${BASH_LINENO[0]}"; }
 # #632: config.sh dropped these direct-route repos from both repo lists at load (a host config that still names one is
 # harmless; every step that walks the repo lists sees the filtered arrays). One line per drop so the stale entry gets cleaned up.
-# #882: run state left on disk from before a repo went direct-route is not in those lists: the step-1b held loop skips such a
-# run and do_launch (the single launch funnel) refuses one, so no queue, restart or resume path can start it.
+# #882: run state left on disk from before a repo went direct-route is not in those lists: step 1 skips such a dead run, the
+# step-1b held loop skips such a held run and do_launch (the single launch funnel) refuses one, so no queue, restart or resume
+# path can start it.
 while read -r dr_list dr_repo; do [ -n "$dr_repo" ] && slog "[config] dropped direct-route repo $dr_repo from $dr_list"; done <<< "${DIRECT_ROUTE_DROPPED:-}"
 # A GitHub rename must never silently blind the scan: resolve canonical names, WARN loudly on rename/unresolvable.
 canonicalize_repo_lists
@@ -1255,6 +1256,7 @@ if [ "$_ps_rc" != 0 ]; then   # failed scan: same as an empty table (no live sta
   autoretry_alert step-1 "process scan rc=$_ps_rc" ps-scan
 fi
 unset _ps_out _ps_rc
+dead_direct=""
 for f in "$PIPE"/orch-*.pid; do
   [ -e "$f" ] || break
   rk=$(basename "$f" .pid); rk=${rk#orch-}; issue=${rk##*-}   # <owner>_<repo>-<N>; an unmigrated legacy bare <N> reads as is
@@ -1291,6 +1293,8 @@ for f in "$PIPE"/orch-*.pid; do
   [ -f "$PIPE/orch-$rk.stopped" ] && continue
   [ -f "$PIPE/orch-$rk.held" ] && continue
   [ -f "$PIPE/orch-$rk.done" ] && continue
+  # #882: a dead run of a direct-route repo is never restarted: no queue entry, no restart count, no escalation comment.
+  if direct_route_repo "$(repo_slug "$repo")"; then dead_direct="$dead_direct #$issue"; continue; fi
 
   # Check if terminal
   if issue_is_closed "$repo" "$issue"; then
@@ -1552,6 +1556,8 @@ json.dump(d, open('$restarts_file','w'))
   report_status_async "queue-restart"   # event push: run exited -> requeued (design #10 §4.4)
 done
 _RS_PS_CACHED=0; _RS_PS_CACHE=""   # step 1 scan done (#624): later steps scan fresh
+# #882: one line per tick for the dead direct-route runs skipped above (no throttle state); `launcher.sh stop <N>` clears one.
+[ -z "$dead_direct" ] || slog "[dead-skip] dead run(s) of direct-route repos skipped, never restarted by the supervisor:$dead_direct"
 
 tick_mark step1-restarts
 # 1b. Auto-retry (#250): a .held run whose latest gate is a BLOCKED of a machine-clearable class

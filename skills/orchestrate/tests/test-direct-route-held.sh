@@ -4,6 +4,8 @@
 #   (a) held loop-cap run of a direct-route repo + a qualifying DECISION -> no NOTE, .held kept, no queue file, no launch, one skip line
 #   (b) a queue entry for a direct-route repo -> do_launch refuses before the claim comment and the spawn, the entry is dropped
 #   (c) controls: the same fixtures with an app repo still resume (a) and launch (b)
+#   (d) a dead, un-held direct-route run -> step 1 writes no restart queue entry, no restart count and no escalation NOTE;
+#       control: the same dead app-repo run is queued, counted and, at the cap, escalated
 # Harness: the lc_* loop-cap fixture shape (test-loopcap-resume-comment-id.sh) over the ar2/sq helpers, with a gh wrapper that answers
 # `gh api repos/{owner}/{repo} --jq .full_name` with the fixture's name (the ar2 stub returns an issue object there). Prefix drh_ / DRH_.
 
@@ -127,8 +129,70 @@ test_drh_control_queued_app_repo_entry_still_launches() {
   return $rc
 }
 
+# ---- (d) dead, un-held direct-route run: step 1 never queues a restart, counts it or escalates it ----
+# drh_dead_env <owner/repo> <restarts count> — #42 exited 600 s ago (a real, non-transient exit) with <count> no-progress restarts
+# already recorded; at count 2 the next counted exit escalates (MAX_NO_PROGRESS, test_sq_4c) and posts the "Pausing" NOTE.
+drh_dead_env() {
+  sq_env open
+  rm -rf "$SQ_REPO"; fixture_repo "$SQ_REPO" "$1"
+  echo "$1" > "$SQ_GH/gh-name-with-owner"
+  mk_restarting "$SQ_PIPE" 42 "$SQ_REPO"
+  sq_iso_ago 600 > "$(rkp "$SQ_PIPE/orch-42.launched-at")"
+  sq_marker "$SQ_READY"
+  [ "$2" -gt 0 ] && sq_seed_restarts "$2" "$2" "$SQ_READY"
+  [ -f "$(rkp "$SQ_PIPE/orch-42.restarts")" ] && cp "$(rkp "$SQ_PIPE/orch-42.restarts")" "$SQ_PIPE/restarts.before"
+  return 0
+}
+drh_restarts_now() { cat "$(rkp "$SQ_PIPE/orch-42.restarts")" 2>/dev/null || echo NO-RESTARTS-FILE; }
+
+test_drh_dead_direct_route_run_is_never_queued_or_counted() {
+  drh_dead_env "$DRH_DIRECT" 0
+  sq_tick
+  local q r log rc=0
+  q=$(sq_present "$(rkp "$SQ_PIPE/queue/orch-42.json")"); r=$(drh_restarts_now); log=$(sq_log)
+  sq_cleanup
+  assert_eq "$q" "absent" "#882: no restart queue entry for a dead direct-route run" || rc=1
+  assert_eq "$r" "NO-RESTARTS-FILE" "#882: no restart is counted" || rc=1
+  assert_not_contains "$log" "[queue-restart] #42" "#882: no [queue-restart] line" || rc=1
+  assert_contains "$log" "[dead-skip] dead run(s) of direct-route repos skipped, never restarted by the supervisor: #42" "#882: the skip is logged in one summary line" || rc=1
+  return $rc
+}
+test_drh_dead_direct_route_run_at_the_cap_is_never_escalated() {
+  drh_dead_env "$DRH_DIRECT" 2
+  sq_tick
+  local q h r before calls log rc=0
+  q=$(sq_present "$(rkp "$SQ_PIPE/queue/orch-42.json")"); h=$(sq_present "$(rkp "$SQ_PIPE/orch-42.held")")
+  r=$(drh_restarts_now); before=$(cat "$SQ_PIPE/restarts.before"); calls=$(gh_calls "$SQ_GH"); log=$(sq_log)
+  sq_cleanup
+  assert_eq "$q" "absent" "#882: no restart queue entry" || rc=1
+  assert_eq "$h" "absent" "#882: not escalated to a hold" || rc=1
+  assert_eq "$r" "$before" "#882: the restart counter is untouched" || rc=1
+  assert_not_contains "$calls" "issue comment 42" "#882: no comment on the issue (no 'Pausing automatic restarts' NOTE)" || rc=1
+  assert_not_contains "$log" "[escalate] #42" "#882: no [escalate] line" || rc=1
+  return $rc
+}
+test_drh_control_dead_app_repo_run_is_queued_then_escalated() {
+  local q r h calls rc=0
+  drh_dead_env "$DRH_APP" 0
+  sq_tick
+  q=$(sq_present "$(rkp "$SQ_PIPE/queue/orch-42.json")"); r=$(sq_restarts_field count)
+  sq_cleanup
+  assert_eq "$q" "present" "#882 control: a dead app-repo run is queued for a restart" || rc=1
+  assert_eq "$r" "1" "#882 control: and counted" || rc=1
+  drh_dead_env "$DRH_APP" 2
+  sq_tick
+  h=$(sq_present "$(rkp "$SQ_PIPE/orch-42.held")"); calls=$(gh_calls "$SQ_GH")
+  sq_cleanup
+  assert_eq "$h" "present" "#882 control: at the cap an app-repo run is escalated to a hold" || rc=1
+  assert_contains "$calls" "issue comment 42" "#882 control: and the supervisor NOTE is posted" || rc=1
+  return $rc
+}
+
 echo "-- direct-route repos: held runs and the launch funnel (issue #882)"
 run_test test_drh_held_direct_route_run_with_decision_is_never_resumed
 run_test test_drh_queued_direct_route_entry_is_dropped_not_launched
 run_test test_drh_control_held_app_repo_run_still_resumes_and_launches
 run_test test_drh_control_queued_app_repo_entry_still_launches
+run_test test_drh_dead_direct_route_run_is_never_queued_or_counted
+run_test test_drh_dead_direct_route_run_at_the_cap_is_never_escalated
+run_test test_drh_control_dead_app_repo_run_is_queued_then_escalated
