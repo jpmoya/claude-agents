@@ -144,4 +144,36 @@ ok "$(cat "$M/big.md" | head -c 40)" "small original" "local file not truncated 
 ok "$(ls -A "$M" | grep -c 'tmp')" 0 "no temp file left behind"
 run
 ok "$rc$(wc -c < "$M/big.md" | tr -d ' ')$(remote home/big.md | wc -c | tr -d ' ')" 0200000200000 "next run takes the store copy; store intact"
+echo "-- a project with no local memory folder is restored where its project folder is known"
+PJ=$T/mac/.claude/projects; ME=$(echo "$T/mac" | sed 's#[/.]#-#g'); VPJ=$T/vm/.claude/projects; VE=$(echo "$T/vm" | sed 's#[/.]#-#g')
+run; cp -R "$PJ/$ME/memory" "$T/home.orig"
+rm -rf "$PJ/$ME" "$PJ/$ME-zzproj/memory"; run   # home: whole project folder gone; zzproj: only its memory folder
+ok "$rc" 0 "no local memory folder: exit 0"
+diff -r "$T/home.orig" "$PJ/$ME/memory" >/dev/null 2>&1; ok $? 0 "home notes all restored byte-identical"
+ok "$(cat "$PJ/$ME-zzproj/memory/other.md" 2>/dev/null)" "second project" "existing project folder gets its memory back"
+
+mkdir -p "$VPJ/$VE-vmonly/memory" "$VPJ/$VE-claude-agents/memory"
+echo "vm only" > "$VPJ/$VE-vmonly/memory/v.md"; echo "repo note" > "$VPJ/$VE-claude-agents/memory/r.md"; s vm
+rm "$PIPE/memory-sync.last-ok"; run
+ok "$rc$(exists "$PIPE/memory-sync.last-ok")" 01 "unknown projects are not an error"
+ok "$(exists "$PJ/$ME-vmonly")$(exists "$PJ/$ME-claude-agents")$(exists "$PJ/$ME-dev-claude-agents")" 000 "no folder invented for a project this host does not have"
+ok "$(printf '%s\n' "$out" | grep -c 'not restored.*path-vmonly, repo-claude-agents$')" 1 "unrestorable projects are named"
+mkdir -p "$T/mac/dev/claude-agents"; run
+ok "$(cat "$PJ/$ME-dev-claude-agents/memory/r.md" 2>/dev/null)" "repo note" "repo cloned here: restored under this host's path"
+ok "$(exists "$PJ/$ME-claude-agents")$(has repo-claude-agents)" 00 "and nowhere else"
+rm -rf "$T/mac/dev" "$PJ/$ME-dev-claude-agents"; mkdir -p "$PJ/$ME-claude-agents" "$PJ/$ME-dev-claude-agents"; run
+ok "$(exists "$PJ/$ME-dev-claude-agents/memory/r.md")$(exists "$PJ/$ME-claude-agents/memory")" 10 "two matching folders: this host's path wins"
+
+echo "-- two conflicts on the same day keep both local versions"
+VM=$VPJ/$VE/memory; M=$PJ/$ME/memory
+mkdir -p "$M"; echo base > "$M/n.md"; run; s vm   # (mkdir: independent of the restore cases above)
+clash() { echo "$1" > "$VM/n.md"; s vm; echo "$2" > "$M/n.md"; run; s vm; }
+copies() { cat "$M"/n.conflict-mac-*.md 2>/dev/null | sort | tr '\n' ' '; }
+clash store-1 local-1; clash store-2 local-2
+ok "$(copies)" "local-1 local-2 " "both local versions kept"
+ok "$(git -C "$T/r.git" ls-tree --name-only main memory/home/ | grep -c 'n.conflict-mac-')" 2 "both conflict copies pushed"
+ok "$(cat "$M/n.md")" store-2 "store copy won"
+clash store-3 local-2
+ok "$(copies)" "local-1 local-2 " "same content again: no extra copy"
+
 rm -rf "$T"; exit $fail

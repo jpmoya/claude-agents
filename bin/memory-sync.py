@@ -14,7 +14,8 @@ Rules (nothing is ever deleted, on either side):
       only local changed -> push local; only store changed -> take store; both changed -> the store copy wins and the
       local copy is kept next to it as <name>.conflict-<host>-<date>.md (no content lost). MEMORY.md is line-unioned.
   * A file that looks like it holds a credential is NEVER pushed (names reported, values never printed).
-  * A file missing locally is always restored from the store.
+  * A file missing locally is always restored from the store, also when the project's whole memory/ folder is gone. A
+    store project with no matching project on this host is named in the output and left alone (no folder is invented).
   * An error on one file skips only that file; the run then exits non-zero and does not write memory-sync.last-ok.
 Errors are sent to Sentry when SENTRY_DSN is set in the same conf file: exception type, project key and host only.
 """
@@ -50,8 +51,9 @@ def load_conf(path):
     return conf
 
 
-def project_keys():
-    """encoded project dir name -> logical key, for dirs that have a memory/ folder with files."""
+def project_keys(store_keys=()):
+    """encoded project dir name -> logical key, for dirs that have a memory/ folder with files, plus, for each store key
+    none of those covers, the project dir it belongs to on this host (if that can be told for certain)."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     man = json.load(open(os.path.join(root, "infra", "host-manifest.json")))
     enc = lambda p: os.path.expanduser(p).replace("/", "-").replace(".", "-")
@@ -62,24 +64,36 @@ def project_keys():
             if r.get(h):
                 # paths from either host: normalise "~" to this host's home so encoded names compare
                 repo_enc[r[h].replace("~", "HOME")] = r["name"]
-    out = {}
-    pdir = os.path.join(HOME, ".claude", "projects")
-    for d in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
-        mem = os.path.join(pdir, d, "memory")
-        if not (os.path.isdir(mem) and os.listdir(mem)):
-            continue
+    here = {"repo-" + r["name"]: r[HOST] for r in man["repos"] if r.get(HOST)}   # where each repo lives on this host
+
+    def key_of(d):
         if d == home_enc:
-            out[d] = "home"; continue
-        key = None
-        if d.startswith(home_enc + "-"):
-            rest = d[len(home_enc) + 1:]
-            for rp, name in repo_enc.items():
-                if rest == rp.replace("HOME/", "").replace("/", "-").replace(".", "-"):
-                    key = "repo-" + name; break
-            key = key or "path-" + rest
-        else:
-            key = "other-" + d
-        out[d] = key
+            return "home"
+        if not d.startswith(home_enc + "-"):
+            return "other-" + d
+        rest = d[len(home_enc) + 1:]
+        for rp, name in repo_enc.items():
+            if rest == rp.replace("HOME/", "").replace("/", "-").replace(".", "-"):
+                return "repo-" + name
+        return "path-" + rest
+
+    pdir = os.path.join(HOME, ".claude", "projects")
+    dirs = sorted(d for d in os.listdir(pdir) if os.path.isdir(os.path.join(pdir, d))) if os.path.isdir(pdir) else []
+    out = {}
+    for d in dirs:
+        mem = os.path.join(pdir, d, "memory")
+        if os.path.isdir(mem) and os.listdir(mem):
+            out[d] = key_of(d)
+    for key in store_keys:
+        if key in out.values():
+            continue
+        matches = [d for d in dirs if key_of(d) == key]
+        if key == "home":
+            matches = [home_enc]
+        elif key in here and (enc(here[key]) in matches or os.path.isdir(os.path.expanduser(here[key]))):
+            matches = [enc(here[key])]
+        if matches:
+            out[matches[0]] = key
     return out
 
 
@@ -116,6 +130,16 @@ def write_atomic(path, data):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+
+
+def conflict_name(rel, data, folders, stamp):
+    """First conflict-copy name for `rel` that overwrites no different content in any of `folders`."""
+    stem = re.sub(r"\.md$", "", rel) + f".conflict-{HOST}-{stamp}"
+    name, n = stem + ".md", 1
+    while any(os.path.exists(p) and open(p, "rb").read() != data for p in (os.path.join(f, name) for f in folders)):
+        n += 1
+        name = f"{stem}-{n}.md"
+    return name
 
 
 def capture(dsn, exc, key=None):
@@ -174,7 +198,11 @@ def sync(a, conf):
     state = json.load(open(st_path)) if os.path.exists(st_path) else {}
     stamp = time.strftime("%Y%m%d")
     blocked, pushed, pulled, conflicts, errors = [], 0, 0, 0, 0
-    for d, key in project_keys().items():
+    sroot = os.path.join(store, "memory")
+    store_keys = [k for k in (sorted(os.listdir(sroot)) if os.path.isdir(sroot) else [])
+                  if any(fs for _, _, fs in os.walk(os.path.join(sroot, k)))]
+    projects = project_keys(store_keys)
+    for d, key in projects.items():
         lmem = os.path.join(HOME, ".claude", "projects", d, "memory")
         smem = os.path.join(store, "memory", key)
         rels = set()
@@ -208,7 +236,7 @@ def sync(a, conf):
                         merged = union_lines(sb, lb); put(sp, merged); put(lp, merged); state[sk] = sha(merged)
                     else:
                         if secret_hit(lb): blocked.append(sk); continue
-                        cname = re.sub(r"\.md$", "", rel) + f".conflict-{HOST}-{stamp}.md"
+                        cname = conflict_name(rel, lb, (smem, lmem), stamp)
                         put(os.path.join(smem, cname), lb); put(os.path.join(lmem, cname), lb)
                         put(lp, sb); state[sk] = sh_; conflicts += 1
             except Exception as e:                                      # skip this file only; its state is not advanced
@@ -232,6 +260,9 @@ def sync(a, conf):
     print(f"memory-sync: pushed {pushed}, pulled {pulled}, conflicts kept {conflicts}, blocked-as-secret {len(blocked)}")
     for b in blocked:
         print("  NOT PUSHED (looks like a credential, scrub it): " + b)
+    unmapped = [k for k in store_keys if k not in projects.values()]
+    if unmapped:
+        print("memory-sync: not restored, no matching project on this host: " + ", ".join(unmapped))
     return 1 if errors else 0
 
 
