@@ -158,8 +158,10 @@ rm "$PIPE/memory-sync.last-ok"; run
 ok "$rc$(exists "$PIPE/memory-sync.last-ok")" 01 "unknown projects are not an error"
 ok "$(exists "$PJ/$ME-vmonly")$(exists "$PJ/$ME-claude-agents")$(exists "$PJ/$ME-dev-claude-agents")" 000 "no folder invented for a project this host does not have"
 ok "$(printf '%s\n' "$out" | grep -c 'not restored.*path-vmonly, repo-claude-agents$')" 1 "unrestorable projects are named"
-mkdir -p "$T/mac/dev/claude-agents"; run
-ok "$(cat "$PJ/$ME-dev-claude-agents/memory/r.md" 2>/dev/null)" "repo note" "repo cloned here: restored under this host's path"
+mkdir -p "$T/mac/dev/claude-agents"; run   # a checkout alone: the project folder's name would be a guess
+ok "$(exists "$PJ/$ME-dev-claude-agents")$(printf '%s\n' "$out" | grep -c 'not restored.*repo-claude-agents')" 01 "checkout without a project folder: no folder created"
+mkdir -p "$PJ/$ME-dev-claude-agents"; run
+ok "$(cat "$PJ/$ME-dev-claude-agents/memory/r.md" 2>/dev/null)" "repo note" "project folder exists: repo memory restored into it"
 ok "$(exists "$PJ/$ME-claude-agents")$(has repo-claude-agents)" 00 "and nowhere else"
 rm -rf "$T/mac/dev" "$PJ/$ME-dev-claude-agents"; mkdir -p "$PJ/$ME-claude-agents" "$PJ/$ME-dev-claude-agents"; run
 ok "$(exists "$PJ/$ME-dev-claude-agents/memory/r.md")$(exists "$PJ/$ME-claude-agents/memory")" 10 "two matching folders: this host's path wins"

@@ -53,7 +53,8 @@ def load_conf(path):
 
 def project_keys(store_keys=()):
     """encoded project dir name -> logical key, for dirs that have a memory/ folder with files, plus, for each store key
-    none of those covers, the project dir it belongs to on this host (if that can be told for certain)."""
+    none of those covers, the project dir it belongs to on this host. Only home may be created: for anything else the dir
+    must already exist, because Claude Code's folder naming cannot be reproduced reliably from a path."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     man = json.load(open(os.path.join(root, "infra", "host-manifest.json")))
     enc = lambda p: os.path.expanduser(p).replace("/", "-").replace(".", "-")
@@ -90,7 +91,7 @@ def project_keys(store_keys=()):
         matches = [d for d in dirs if key_of(d) == key]
         if key == "home":
             matches = [home_enc]
-        elif key in here and (enc(here[key]) in matches or os.path.isdir(os.path.expanduser(here[key]))):
+        elif key in here and enc(here[key]) in matches:    # several folders map to this repo: this host's path wins
             matches = [enc(here[key])]
         if matches:
             out[matches[0]] = key
