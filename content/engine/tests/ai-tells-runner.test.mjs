@@ -272,3 +272,37 @@ test("usage errors are not captured (nothing to report)", () => {
   assert.equal(run([], { REPORT_ERROR_SINK: sink, HOME: tmp }).status, 2);
   assert.equal(fs.existsSync(sink), false);
 });
+
+// --- code review on #896 ---------------------------------------------------------------------------------------------
+test("frontmatter YAML that is not valid JSON (title: .nan) is a tooling error: exit 2, captured once", () => {
+  const env = isolated();
+  const f = path.join(tmpDir(), "nan.mdx");
+  fs.writeFileSync(f, fs.readFileSync(path.join(FX, "clean.mdx"), "utf8").replace(/^title: .*$/m, "title: .nan"));
+  const r = run([f, "--brand", "benjis"], env);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /frontmatter/i);
+  assert.doesNotMatch(r.stderr, /at JSON\.parse|SyntaxError: Unexpected token/, "no uncaught exception");
+  assert.match(assertOneEvent(env.REPORT_ERROR_SINK, "benjis"), /frontmatter YAML: ValueError: .*\bnan\b/);
+});
+
+test("a fetch error prints the URL's host only on stderr, never its user:password part or path", async () => {
+  const env = isolated();
+  let host;
+  const r = await withServer((base) => {
+    host = new URL(base).host;
+    return runAsync([base.replace("http://", "http://someuser:s3cretpw@") + "/guide?key=qv4lue"], env);
+  });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.ok(r.stderr.includes(host), r.stderr);
+  for (const s of ["someuser", "s3cretpw", "/guide", "qv4lue"]) assert.ok(!r.stderr.includes(s), `${s} in ${r.stderr}`);
+  const msg = assertOneEvent(env.REPORT_ERROR_SINK, "unknown");
+  for (const s of ["someuser", "s3cretpw", "/guide", "qv4lue"]) assert.ok(!msg.includes(s), `${s} in ${msg}`);
+});
+
+test("a non-2xx URL prints the host only on stderr, not the path or query string", async () => {
+  const r = await withServer((base) => runAsync([`${base}/missing-page?key=qv4lue`], isolated()));
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /HTTP 404/);
+  for (const s of ["missing-page", "qv4lue"]) assert.ok(!r.stderr.includes(s), `${s} in ${r.stderr}`);
+});

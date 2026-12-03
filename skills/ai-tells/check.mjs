@@ -50,18 +50,21 @@ const input = inputs[0];
 const isUrl = /^https?:\/\//i.test(input);
 const kind = isUrl ? "url" : /\.mdx?$/i.test(input) ? "mdx" : "txt";
 let brand = flags["--brand"] || "unknown";
+// what stderr and the report may show of a URL: its host only (never user:password, path or query string)
+let urlHost = "";
+if (isUrl) {
+  try {
+    urlHost = new URL(input).host;
+  } catch {
+    urlHost = "invalid URL";
+  }
+}
+const noUrls = (s) => String(s).replace(/https?:\/\/\S+/gi, "<url>");
 
 // A tooling error: stderr gets the full text; the report gets only the error text, the input kind and a URL's host.
 function toolError(stderrText, reportText) {
   console.error(stderrText);
-  let where = `input ${kind}`;
-  if (isUrl) {
-    try {
-      where += `, host ${new URL(input).host}`;
-    } catch {
-      where += ", invalid URL";
-    }
-  }
+  const where = `input ${kind}${isUrl ? `, host ${urlHost}` : ""}`;
   const message = `ai-tells runner: ${reportText} (${where})`;
   spawnSync("python3", ["-I", path.join(ENGINE, "report_error.py"), "--route", ROUTE, "--brand", brand, "--message", message],
     { encoding: "utf8", stdio: ["ignore", "ignore", "inherit"] });
@@ -84,7 +87,11 @@ if (flags["--profile-json"]) {
     console.error(`cannot load the brand profile: ${(r.stderr || r.error?.message || "").trim()}`);
     process.exit(2);
   }
-  profile = JSON.parse(r.stdout);
+  try {
+    profile = JSON.parse(r.stdout);
+  } catch (e) {
+    toolError(`cannot read the brand profile from profile.py: ${e.message}`, `cannot read the brand profile (${e.name})`);
+  }
 }
 if (profile && typeof profile === "object" && typeof profile.brand === "string" && profile.brand) brand = profile.brand;
 let options;
@@ -112,7 +119,8 @@ const YAML_TO_JSON = `import json, sys
 try:
     import yaml
     d = yaml.safe_load(sys.stdin.read())
-    sys.stdout.write(json.dumps(d if d is not None else {}, default=str))
+    # allow_nan=False: a .nan / .inf value is not JSON, so it is a YAML error here, not a crash in JSON.parse
+    sys.stdout.write(json.dumps(d if d is not None else {}, default=str, allow_nan=False))
 except Exception as e:
     # a YAML error: the problem and its position only (str(e) also quotes the offending lines of the draft)
     mark, problem = getattr(e, "problem_mark", None), getattr(e, "problem", None)
@@ -127,7 +135,11 @@ function parseYaml(yamlText) {
     const why = (r.stderr || r.error?.message || `python3 exit ${r.status}`).trim();
     toolError(`invalid frontmatter YAML in ${input}: ${why}`, `invalid frontmatter YAML: ${why}`);
   }
-  return JSON.parse(r.stdout);
+  try {
+    return JSON.parse(r.stdout);
+  } catch (e) {
+    return toolError(`invalid frontmatter in ${input}: ${e.message}`, `invalid frontmatter: ${e.name}`);
+  }
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " ", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", mdash: "—", ndash: "–" };
@@ -171,10 +183,10 @@ async function readInput() {
       res = await fetch(input, { redirect: "follow", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       html = await res.text();
     } catch (e) {
-      const why = e?.cause?.code || e?.cause?.message || e?.name || "error";
-      toolError(`cannot fetch ${input}: ${e?.message || e} (${why})`, `fetch failed (${why})`);
+      const why = noUrls(e?.cause?.code || e?.cause?.message || e?.message || e?.name || "error");
+      toolError(`cannot fetch ${urlHost}: ${why}`, `fetch failed (${why})`);
     }
-    if (!res.ok) toolError(`cannot fetch ${input}: HTTP ${res.status}`, `fetch failed: HTTP ${res.status}`);
+    if (!res.ok) toolError(`cannot fetch ${urlHost}: HTTP ${res.status}`, `fetch failed: HTTP ${res.status}`);
     return htmlInput(html);
   }
   let raw;
