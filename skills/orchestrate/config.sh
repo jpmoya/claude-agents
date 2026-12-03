@@ -159,8 +159,10 @@ CI_QUEUE_METRICS_ENABLED=${CI_QUEUE_METRICS_ENABLED:-1}
 # config.local.sh. Same structural guarantee for the suites: run-tests.sh exports STATUS_PAGE_DEPLOY_TEST_DISABLE=1 and no host config can win.
 [ "${STATUS_PAGE_DEPLOY_TEST_DISABLE:-0}" != "1" ] || STATUS_PAGE_DEPLOY_ENABLED=0
 
-# Direct-route repos (#632): the pipeline never runs them — launcher.sh refuses the launch (exit 2, no --force), the
-# supervisor and the goal machinery ignore their tickets. Set AFTER the host override so no config.local.sh can clear it.
+# Direct-route repos (#632): the pipeline never runs them — launcher.sh refuses the launch (exit 2, no --force), the goal
+# machinery ignores their tickets, the supervisor's repo lists drop them (direct_route_drop below), and for run state left on
+# disk from before the switch the supervisor's step-1 restart loop and held loop skip the run and its do_launch refuses it
+# (#882). Set AFTER the host override so no config.local.sh can clear it.
 # Changed only by an interactive session with subagents — never launcher.sh, agent-go, a goal or the supervisor (#632).
 DIRECT_ROUTE_REPOS=("jpmoya/claude-agents" "Benjis-Plants/benjis-field-services")
 # direct_route_repo <owner/repo[:path]> -> 0 when the repo is in DIRECT_ROUTE_REPOS, 1 otherwise. Case-insensitive (GitHub

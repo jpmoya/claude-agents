@@ -114,7 +114,10 @@ _tick_exit() {
 # #677: a new hold never inherits an earlier hold's start-gate file (step 1 writes a fresh one right after, when it applies)
 touch_held() { touch "$1"; rm -f "${1%.held}.startgate"; slog "[held-touch] path=$1 caller=${FUNCNAME[1]:-main}:${BASH_LINENO[0]}"; }
 # #632: config.sh dropped these direct-route repos from both repo lists at load (a host config that still names one is
-# harmless; every step below iterates the filtered arrays). One line per drop so the stale entry gets cleaned up.
+# harmless; every step that walks the repo lists sees the filtered arrays). One line per drop so the stale entry gets cleaned up.
+# #882: run state left on disk from before a repo went direct-route is not in those lists: step 1 skips such a dead run, the
+# step-1b held loop skips such a held run and do_launch (the single launch funnel) refuses one, so no queue, restart or resume
+# path can start it.
 while read -r dr_list dr_repo; do [ -n "$dr_repo" ] && slog "[config] dropped direct-route repo $dr_repo from $dr_list"; done <<< "${DIRECT_ROUTE_DROPPED:-}"
 # A GitHub rename must never silently blind the scan: resolve canonical names, WARN loudly on rename/unresolvable.
 canonicalize_repo_lists
@@ -790,11 +793,18 @@ do_launch() {  # <repo> <issue> <extra> <restart_n> <reason> <queue_wait_s> <run
 
   # #438: the single launch funnel arbitrates the cross-host claim itself, so no path (queue, auto-restart, loop-cap
   # resume) can start a ticket the other host already holds. Same comment shape and CLAIM_WINDOW_SECS expiry as dispatch.
-  # Returns 1 = lost to another host (caller drops the queue entry), 2 = claim could not be posted/read (fail closed, retry).
+  # Returns 1 = lost to another host or a direct-route repo (caller drops the queue entry), 2 = claim could not be posted/read
+  # (fail closed, retry).
   local claim_win
   owner_repo=$(cd "$repo" && gh api repos/{owner}/{repo} --jq .full_name 2>/dev/null || true)
   [ -n "$owner_repo" ] || owner_repo=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
   [ -n "$owner_repo" ] || owner_repo=unknown
+  # #882: a direct-route repo (DIRECT_ROUTE_REPOS, config.sh) is never launched by the supervisor, whatever queued it (queue,
+  # auto-restart, loop-cap resume, answered, auto-retry): refused before the pid reservation, the claim comment and the spawn.
+  if direct_route_repo "$owner_repo"; then
+    slog "[launch-skip] #$issue — $owner_repo is a direct-route repo, never launched by the supervisor (#882); dropping the queue entry"
+    return 1
+  fi
   # #451: reserve the pid file before the claim wait; a live pid that is not ours means another launcher already holds it.
   local held_pid; held_pid=$(cat "$PIPE/orch-$rk.pid" 2>/dev/null || true)
   if [ -n "$held_pid" ] && [ "$held_pid" != "$$" ] && kill -0 "$held_pid" 2>/dev/null; then
@@ -1246,6 +1256,7 @@ if [ "$_ps_rc" != 0 ]; then   # failed scan: same as an empty table (no live sta
   autoretry_alert step-1 "process scan rc=$_ps_rc" ps-scan
 fi
 unset _ps_out _ps_rc
+dead_direct=""
 for f in "$PIPE"/orch-*.pid; do
   [ -e "$f" ] || break
   rk=$(basename "$f" .pid); rk=${rk#orch-}; issue=${rk##*-}   # <owner>_<repo>-<N>; an unmigrated legacy bare <N> reads as is
@@ -1282,6 +1293,8 @@ for f in "$PIPE"/orch-*.pid; do
   [ -f "$PIPE/orch-$rk.stopped" ] && continue
   [ -f "$PIPE/orch-$rk.held" ] && continue
   [ -f "$PIPE/orch-$rk.done" ] && continue
+  # #882: a dead run of a direct-route repo is never restarted: no queue entry, no restart count, no escalation comment.
+  if direct_route_repo "$(repo_slug "$repo")"; then dead_direct="$dead_direct #$issue"; continue; fi
 
   # Check if terminal
   if issue_is_closed "$repo" "$issue"; then
@@ -1543,6 +1556,8 @@ json.dump(d, open('$restarts_file','w'))
   report_status_async "queue-restart"   # event push: run exited -> requeued (design #10 §4.4)
 done
 _RS_PS_CACHED=0; _RS_PS_CACHE=""   # step 1 scan done (#624): later steps scan fresh
+# #882: one line per tick for the dead direct-route runs skipped above (no throttle state); `launcher.sh stop <N>` clears one.
+[ -z "$dead_direct" ] || slog "[dead-skip] dead run(s) of direct-route repos skipped, never restarted by the supervisor:$dead_direct"
 
 tick_mark step1-restarts
 # 1b. Auto-retry (#250): a .held run whose latest gate is a BLOCKED of a machine-clearable class
@@ -1735,13 +1750,15 @@ PY
 }
 LOOPCAP_THROTTLE_SECS=300
 
-held_nocheckout=""; held_nocheckout_n=0
+held_nocheckout=""; held_nocheckout_n=0; held_direct=""
 for f in "$PIPE"/orch-*.held; do
   [ -e "$f" ] || break
   rk=$(basename "$f" .held); rk=${rk#orch-}; issue=${rk##*-}
   repo=$(repo_dir_current "$(cat "$PIPE/orch-$rk.repo" 2>/dev/null || echo "")")   # #792: old checkout dir names map to the renamed sibling
   [ -n "$repo" ] || continue
   [ -f "$PIPE/orch-$rk.stopped" ] || [ -f "$PIPE/orch-$rk.done" ] && continue
+  # #882: a hold left from before its repo went direct-route is never reminded, resumed, relaunched or retried (no NOTE, no queue file).
+  if direct_route_repo "$(repo_slug "$repo")"; then held_direct="$held_direct #$issue"; continue; fi
   jp_gate_remind "$rk" "$issue" "$repo"   # #677: one reminder per JP-gate hold
   if [ -f "$PIPE/orch-$rk.startgate" ]; then startgate_resume "$rk" "$issue" "$repo"; continue; fi   # #677: held on a start-gate
   # #796: a run whose repo path is still not a directory after #792's old-name mapping (repo_dir_current) can never resolve its repo name, so its
@@ -1855,6 +1872,8 @@ if [ "$held_nocheckout_n" -gt 0 ]; then
   fi
   unset _hs_last
 fi
+# #882: one line per tick for the direct-route holds skipped above (no throttle state); `launcher.sh stop <N>` clears one.
+[ -z "$held_direct" ] || slog "[held-skip] held run(s) of direct-route repos skipped, never resumed by the supervisor:$held_direct"
 
 tick_mark step1b-autoretry
 # 2. Drain queue (up to DRAIN_MAX_PER_TICK items per tick, oldest queued_at first)
