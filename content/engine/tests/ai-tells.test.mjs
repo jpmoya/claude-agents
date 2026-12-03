@@ -60,6 +60,11 @@ test("A1: 'delve' is an AI-favoured word and fails on one hit", () => {
 test("A1 look-alike: 'delivery' is not a substring match", () => {
   assert.equal(hits("The delivery van left at noon.", "A1"), 0);
 });
+test("A1 look-alike: an A1 word inside a longer word, on either side, does not fire", () => {
+  assert.equal(hits("A nonvital task.", "A1"), 0, "leading boundary: 'vital' after 'non'");
+  assert.equal(hits("Its robustness held.", "A1"), 0, "trailing boundary: 'robust' before 'ness'");
+  assert.equal(hits("A vital task. It is robust.", "A1"), 2, "the bare words still fire");
+});
 test("A1: a hyphen in an entry matches a hyphen or a space", () => {
   assert.equal(hits("A cutting-edge tool and a cutting edge tool.", "A1"), 2);
 });
@@ -99,8 +104,10 @@ test("A2 look-alike: 'navigate to the site' does not fire", () => {
   assert.equal(hits("Technicians navigate to the site each morning.", "A2"), 0);
 });
 test("A2: phrases are bounded by non-letters", () => {
-  assert.equal(hits("Asian summary notes.", "A2"), 0, "'in summary' inside 'Asian summary'");
+  assert.equal(hits("Keep it within summary tables.", "A2"), 0, "leading boundary: 'in summary' inside 'within summary'");
+  assert.equal(hits("The world offers many ferns.", "A2"), 0, "trailing boundary: 'the world of' inside 'the world offers'");
   assert.equal(hits("We wrote it in summary form.", "A2"), 1);
+  assert.equal(hits("Ferns from the world of botany.", "A2"), 1);
 });
 test("A2: 'landscape of' is not a stock phrase (dropped for the interiorscaping brand)", () => {
   assert.equal(hits("The landscape of the lobby changed.", "A2"), 0);
@@ -136,6 +143,10 @@ test("A3 (4): sentence-opening 'At the end of the day,' fires", () => {
 test("A3 (4) look-alike: 'at the end of the day' mid-sentence", () => {
   assert.equal(hits("Hours are submitted at the end of the day.", "A3"), 0);
   assert.equal(hits("Hours submitted at the end of the day, then approved.", "A3"), 0);
+});
+test("A3 (4) look-alike: capitalised but mid-sentence (anchor) and lowercase at a sentence start (case)", () => {
+  assert.equal(hits("We log hours At the end of the day, then rest.", "A3"), 0);
+  assert.equal(hits("Prices vary. at the end of the day, care matters.", "A3"), 0);
 });
 test("A3 (5): 'whether you're X or Y' fires", () => {
   assert.equal(hits("Whether you're a manager or a tech, read on.", "A3"), 1);
@@ -182,6 +193,10 @@ test("A5: 4 openers in 1000 words is FAIL", () => {
 test("A5 look-alike: 'moreover,' that does not open a sentence", () => {
   assert.equal(hits("He did it moreover, without asking.", "A5"), 0);
 });
+test("A5 look-alike: capitalised but mid-sentence (anchor) and lowercase at a sentence start (case)", () => {
+  assert.equal(hits("He did it Moreover, without asking.", "A5"), 0);
+  assert.equal(hits("Prices vary. moreover, care matters.", "A5"), 0);
+});
 test("A5: an opener at the start of a paragraph counts", () => {
   assert.equal(hits("## Why water?\n\nMoreover, ferns grow.", "A5"), 1);
 });
@@ -192,6 +207,15 @@ test("A6: 9 triads in 100 words is WARN", () => {
   assert.equal(r.words, 100);
   assert.equal(get(r, "A6").count, 9);
   assert.equal(get(r, "A6").status, "WARN");
+});
+test("A6: exactly 8 triads per 1000 words is PASS (8.0 is not > 8), 9 is WARN", () => {
+  const eight = run(`${"Ferns, palms and ivy. ".repeat(8)}${filler(968)}`);
+  assert.equal(eight.words, 1000);
+  assert.equal(get(eight, "A6").count, 8);
+  assert.equal(get(eight, "A6").status, "PASS");
+  const nine = run(`${"Ferns, palms and ivy. ".repeat(9)}${filler(964)}`);
+  assert.equal(nine.words, 1000);
+  assert.equal(get(nine, "A6").status, "WARN");
 });
 test("A6 look-alike: one triad in 1000 words is PASS", () => {
   const r = run(`Ferns, palms and ivy. ${filler(996)}`);
