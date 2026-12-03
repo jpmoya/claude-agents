@@ -297,7 +297,7 @@ push against the same, ever-growing append-only file safe: it can never re-add, 
 line already seen.
 
 `GET /learnings` (same Google-session-cookie gate as `/`, `/pipelines`) renders the `entries` list
-with a "Learnings" nav link alongside "Status" | "Pipelines"; each row is two plain HTML forms, no
+with a "Learnings" nav link in the shared tab nav; each row is two plain HTML forms, no
 JS — a textarea + Save posting to `POST /learnings/edit`, and a Delete button posting to
 `POST /learnings/delete` (same session gate, 303 back to `/learnings`, 404 for an unknown id).
 Both are display-only: they change what KV (and so the page) shows, never the Mac file, and never
@@ -311,16 +311,23 @@ No new Worker secret or KV namespace: `/learnings/push` reuses `TOKEN_MAC`/`TOKE
 ## Pipelines tab (issue #273)
 
 `GET /pipelines` is a static, server-rendered routing diagram (no JS, no KV access) with a
-"Status" | "Pipelines" nav on both pages. Data lives in `src/pipelines.js`; a condition with
+link in the shared tab nav. Data lives in `src/pipelines.js`; a condition with
 `coming: true` renders a "coming" chip — flip the flag when the rule lands. The pipelines vitest
 file fails if a stage name or condition drifts from `agents/*.md`. Render errors return 500 and call
 `captureError` (release/environment/route tags; Slack via `SLACK_WEBHOOK_URL`, a no-op when unset).
+
+## References tab (issue #887)
+
+`GET /references` is a static, server-rendered list of reference links (no JS, no KV access, no external
+fetches), behind the same Google-session gate as the other tabs and last in the nav. It currently lists one
+link, "Pipeline Tick Flow" (a claude.ai artifact, opened in a new tab). Add links in `renderReferencesPage`
+(`src/render.js`).
 
 ## Scheduled jobs (issue #756; Jobs tab, descriptions and Mac sources added in the follow-up)
 
 The status page lists both hosts' scheduled jobs, so a failed or silent job (say a weekly scan that
 stopped running) is visible where JP already looks. They live on their own tab, `GET /jobs` ("Jobs" in the
-nav: Status | Pipelines | CI | Jobs | Learnings), as one table "Scheduled jobs (n)"; with no jobs published
+nav: Status | Pipelines | CI | Jobs | Learnings | Publishing | Insights | References), as one table "Scheduled jobs (n)"; with no jobs published
 the tab shows "no scheduled-job data yet". The main page no longer carries the section.
 Payload `v` stays **1**: `cron[]` is a new optional top-level key. An older Worker drops it, a newer
 Worker renders a beat without it as the empty state, and a failed crontab read simply leaves the key out.
