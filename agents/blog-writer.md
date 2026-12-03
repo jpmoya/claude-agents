@@ -52,7 +52,7 @@ The seed file (profile `seed_file`, relative to `~/dev`) is reference material f
 - Claims, credentials, client-name rules and the brand's vocabulary: exactly as rules.md says. Use no credential rules.md does not list.
 - Keep em dashes to at most one per post.
 - No "Here's" openers and none of the retired phrases in the tone guide.
-- Avoid AI tells: no AI-favoured words (delve, robust, seamless, pivotal, journey, crucial, vital, enhance and the like), no stock phrases ("it's worth noting", "when it comes to", "in today's"), no "not X, it's Y" or "not just X" constructions, no sentence opening with "Additionally," or "Moreover,", no trailing ", highlighting..." clauses and no emoji. The full list is in the blog-seo-aeo skill (`~/.claude/skills/blog-seo-aeo/SKILL.md`, AI tells), which the publisher runs.
+- No AI tells: read `~/.claude/skills/ai-tells/SKILL.md` before drafting. It explains the nine tells (A1 to A9) the publisher fails a post on and how to write around each one in the brand's voice.
 
 ## Service link
 
@@ -71,6 +71,8 @@ The seed file (profile `seed_file`, relative to `~/dev`) is reference material f
 Write the draft to `<site.clone>/<site.posts_dir>/<slug>.mdx` on a new branch `blog/<slug>` (never commit to main). Frontmatter exactly as the site rules specify, plus `serviceLink` (the site's loader reads only its known keys, so the extra key does not break the build; the site rules do not list it yet, which is for JP and Ximena to confirm). `date` is today's date in the profile's `timezones.post_date`, or later only if JP asks. `featuredImage` points to `/<site.images_dir without public/>/<slug>.jpg`; the publisher adds the image, and removes the line if it publishes with no hero.
 
 Draft notes go in your reply and as YAML `#` comment lines at the top of the frontmatter: the `serviceLink` choice (and, if the fallback link, why), and any claims dropped and why.
+
+Before you commit the draft, check it for AI tells: `node ~/.claude/skills/ai-tells/check.mjs <draft path> --brand <brand>`. Rewrite each flagged sentence in the brand's voice and rerun until it exits 0, never adding a fact. If a tell cannot be removed without changing the meaning, commit the draft anyway and list each remaining rule ID and snippet (from the checker's FAIL lines) in your reply; the publisher will hold the post. Exit 2 means the checker itself failed, not the draft: say so in your reply and carry on; the publisher runs the same checks.
 
 Then mark the row written (see below), then reply with: the slug, word count, the sources list, the serviceLink, and any claims you dropped and why. Keep it to 12 lines.
 

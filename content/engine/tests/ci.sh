@@ -4,7 +4,8 @@
 #   dry-runs  tests/run-dry-runs.sh <b> and <b> --legacy-layout (through the old home scripts-dir symlink names) for every
 #             profile directory
 #   grep      AC 1.2 and AC 2.2: no paths into the old home scripts dir and no brand word in the engine, the blog agents or the checker
-#   unit      python unittest (tests/test_*.py) and the node checker tests (tests/check.test.mjs, tests/ai-tells.test.mjs)
+#   unit      python unittest (tests/test_*.py) and the node checker tests (tests/check.test.mjs, tests/ai-tells.test.mjs,
+#             tests/ai-tells-runner.test.mjs for the writer's skills/ai-tells/check.mjs)
 # The profiles dir is content/brands, or $CONTENT_PROFILES_DIR. check.mjs needs CHECK_NODE_MODULES (gray-matter):
 # dry-runs, unit and all stop first (exit 2) when it is not set up.
 set -u
@@ -56,6 +57,7 @@ stage_unit() {
   (cd "$HERE" && python3 -m unittest discover -s "$HERE" -p 'test_*.py' -t "$HERE") || rc=1
   node --test "$HERE/check.test.mjs" || rc=1
   node --test "$HERE/ai-tells.test.mjs" || rc=1
+  node --test "$HERE/ai-tells-runner.test.mjs" || rc=1
 }
 
 case "$STAGE" in

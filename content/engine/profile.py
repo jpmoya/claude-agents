@@ -172,7 +172,7 @@ def validate(p, brand):
         raise ProfileError("service_links: must be a non-empty list of internal paths")
     if _req(p, "held_review_posts", int) < 0:
         raise ProfileError("held_review_posts: must be >= 0")
-    if "ai_tells" in p:  # optional overrides for check.mjs --ai-tells (A1 word list); check.mjs mirrors this check
+    if "ai_tells" in p:  # optional overrides for check.mjs --ai-tells (A1 word list); ai-tells.mjs aiTellsOptions mirrors this check
         at = p["ai_tells"]
         if not isinstance(at, dict):
             raise ProfileError("ai_tells: must be a mapping")
