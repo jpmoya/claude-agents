@@ -1,0 +1,33 @@
+PASS  C1 title 20-60 chars  [42: Why Office Plants Get Brown Tips in Winter]
+PASS  C2 description 150-160 chars  [156]
+PASS  C3 4-6 H2 sections  [6]
+PASS  C4 every H2 is a question
+PASS  C5 at most one em/en dash in the file  [0]
+PASS  C6 closing CTA 'Book a demo →' links /demo  [/demo]
+PASS  C7 at least one internal link besides the CTA  [/plant-maintenance /demo]
+PASS  F1 frontmatter has title
+PASS  F1 frontmatter has description
+PASS  F1 frontmatter has date
+PASS  F1 frontmatter has category
+PASS  F1 frontmatter has author
+PASS  F1 frontmatter has featuredImage
+PASS  F2 date is today or earlier (Vancouver)  [2026-11-23]
+PASS  F3 dateModified set, >= date, <= today  [2026-11-30]
+PASS  F4 featuredImage file exists under public/  [/images/blog/fs-demo-fixture-post.jpg]
+PASS  F5 featuredImageAlt 20-150 chars  [124]
+PASS  F6 alt text names no brand, client, city or 'our'  [Double-height office lounge with arched windows, a fiddle-leaf fig in a black planter and small potted plants on café tables]
+PASS  F7 shortAnswer is 2-3 sentences, <= 320 chars  [2 sentences, 243 chars]
+PASS  F8 faq has 2-3 items  [3]
+PASS  F9 every faq question ends in '?' and has an answer
+PASS  F10 no em/en dash in frontmatter text
+PASS  A1 no AI-favoured words  [0]
+PASS  A2 no stock AI phrases  [0]
+WARN  A3 negative parallelism ("not X, it's Y")  [1: "not just a few inches"]
+PASS  A4 trailing "-ing" commentary clauses  [0]
+PASS  A5 transition openers (Additionally, Moreover...)  [0]
+PASS  A6 lists-of-three density  [6: "placement, watering and light can cause them" | "sinuses, mouth and throat increase when humidity" | "moisture, watering and light"]
+PASS  A7 no emoji  [0]
+PASS  A8 no Title Case headings  [0]
+PASS  A9 "**Label:** text" bullet runs  [0]
+ALL PASS (31 checks, 1 WARN, static only: rerun with --base-url for rendered checks)
+exit=0

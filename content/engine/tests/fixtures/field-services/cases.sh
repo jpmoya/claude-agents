@@ -29,3 +29,6 @@ run_case check-wrong-cta -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME
 # 5. Insights queue snapshot (#874): no path given, so the seed comes from the profile's seed_file under the
 #    fixture HOME (~/dev/benjis-content-engine/docs/research/field-services/seed-insights.md)
 run_case insight-queue -- "$REPO/skills/orchestrate/push-insight-queue.sh" --dry-run "${B[@]}"
+
+# 6. AI-tells wording checks (#892, opt-in --ai-tells)
+run_case check-ai-tells -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME/$SITE_REL" fs-demo-fixture-post "${B[@]}" --ai-tells

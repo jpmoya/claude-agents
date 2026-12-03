@@ -100,7 +100,7 @@ INVENTORY = [
     ("blog-writer.md", "If no page fits, use `/contact` and say why", "profile.yml", "fallback_link: /contact"),
     ("blog-writer.md", "(and, if `/contact`, why)", "agent", "(and, if the fallback link, why)"),
     ("blog-publisher.md", "`node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug>`. Fix the post", "agent",
-     "`node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand>`. Fix the post"),
+     "`node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --ai-tells`. Fix the post"),
     ("blog-publisher.md", "(blog and Instagram); there is no no-hero publish", "agent",
      "(blog and any channel with `requires_image`); there is no no-hero publish"),
     ("blog-publisher.md", "Unsplash:", "agent", "Unsplash (only with `stock_policy: unsplash-fallback`):"),
