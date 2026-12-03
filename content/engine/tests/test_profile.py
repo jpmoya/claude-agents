@@ -109,6 +109,29 @@ class ProfileTests(EngineCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("buffer.organization_id: PIN_ME is a placeholder", r.stderr)
 
+    def test_ai_tells_allow_words_must_be_a_list(self):  # #892 AC 8
+        d = self.profiles({"benjis": {"ai_tells": {"allow_words": "journey"}}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ai_tells.allow_words: must be a list of non-empty strings", r.stderr)
+
+    def test_ai_tells_extra_banned_words_must_hold_non_empty_strings(self):  # #892 AC 8
+        d = self.profiles({"benjis": {"ai_tells": {"extra_banned_words": ["", "x"]}}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ai_tells.extra_banned_words: must be a list of non-empty strings", r.stderr)
+
+    def test_ai_tells_must_be_a_mapping(self):  # #892 AC 8
+        d = self.profiles({"benjis": {"ai_tells": ["journey"]}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ai_tells: must be a mapping", r.stderr)
+
+    def test_ai_tells_valid_lists_pass_and_reach_the_json(self):  # #892 AC 8
+        d = self.profiles({"benjis": {"ai_tells": {"allow_words": ["journey"], "extra_banned_words": ["synergistic"]}}})
+        p = self.load("benjis", CONTENT_PROFILES_DIR=d)
+        self.assertEqual(p["ai_tells"], {"allow_words": ["journey"], "extra_banned_words": ["synergistic"]})
+
     def test_cadence_hour_must_fit_13_or_14_utc_in_both_dst_states(self):
         for tz, hour, ok in [("America/Toronto", 9, True), ("America/Toronto", 8, False),
                              ("America/Toronto", 10, False), ("Europe/Madrid", 15, True), ("Europe/Madrid", 16, False), ("UTC", 13, True)]:

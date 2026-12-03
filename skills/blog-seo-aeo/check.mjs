@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // SEO/AEO/GEO checker for one blog post of one brand profile. Read-only: it never edits a file.
-// Usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--base-url http://localhost:3000] [--live]
+// Usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--ai-tells] [--base-url http://localhost:3000] [--live]
 //   the brand profile (content/engine/profile.py <b>; default content/brands/DEFAULT) gives the domain, blog path,
 //   posts dir, CTA pattern, banned alt-text words, sitemap URL and the post-date timezone;
 //   static checks always run (frontmatter, copy, files);
 //   --base-url adds rendered checks (canonical, social tags, JSON-LD, robots.txt, llms.txt, sitemap);
-//   --live curls every internal link on the profile's domain (200, no redirect).
-// Exit 0 = every check passed, 1 = at least one FAIL, 2 = usage/tooling error.
+//   --live curls every internal link on the profile's domain (200, no redirect);
+//   --ai-tells adds the A1-A9 wording checks (ai-tells.mjs) after F10, with the profile's optional
+//   ai_tells.extra_banned_words / ai_tells.allow_words. A check may print WARN, which never fails the run.
+// Exit 0 = every check passed, 1 = at least one FAIL, 2 = usage/tooling error (an --ai-tells error is also
+// reported through content/engine/report_error.py).
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -16,7 +19,7 @@ import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
 const [siteDir, slug] = args;
 if (!siteDir || !slug || siteDir.startsWith("--") || slug.startsWith("--")) {
-  console.error("usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--base-url URL] [--live]");
+  console.error("usage: node check.mjs <site-dir> <slug> [--brand <b> | --profile-json <file>] [--ai-tells] [--base-url URL] [--live]");
   process.exit(2);
 }
 const opt = (name) => {
@@ -25,11 +28,13 @@ const opt = (name) => {
 };
 const baseUrl = opt("--base-url")?.replace(/\/$/, "");
 const live = args.includes("--live");
+const aiTells = args.includes("--ai-tells");
+const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../content/engine");
 
 function loadProfile() {
   const file = opt("--profile-json");
   if (file) return JSON.parse(fs.readFileSync(file, "utf8"));
-  const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../content/engine/profile.py");
+  const engine = path.join(ENGINE, "profile.py");
   const brand = opt("--brand");
   const r = spawnSync("python3", ["-I", engine, ...(brand ? [brand] : [])], { encoding: "utf8" });
   if (r.status !== 0) {
@@ -55,7 +60,7 @@ const POST_TZ_LABEL = POST_TZ.split("/").pop().replace(/_/g, " ");
 const SEARCH_BOTS = ["*", "Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Claude-SearchBot", "Claude-User"];
 
 const results = [];
-const check = (id, ok, detail = "") => results.push({ id, ok: Boolean(ok), detail });
+const check = (id, ok, detail = "") => results.push({ id, status: ok ? "PASS" : "FAIL", detail });
 
 const requireSite = createRequire(path.join(path.resolve(siteDir), "package.json"));
 let matter;
@@ -114,6 +119,42 @@ const faq = Array.isArray(fm.faq) ? fm.faq : [];
 check("F8 faq has 2-3 items", faq.length >= 2 && faq.length <= 3, `${faq.length}`);
 check("F9 every faq question ends in '?' and has an answer", faq.length && faq.every((q) => String(q.question || "").endsWith("?") && String(q.answer || "").trim()), "");
 check("F10 no em/en dash in frontmatter text", !/[—–]/.test(JSON.stringify(fm)), "");
+
+// --- AI tells (--ai-tells only) -------------------------------------------------------------------------
+// ai_tells.* reach check.mjs unvalidated through --profile-json, so they are checked here as profile.py does.
+function aiTellsOptions(p) {
+  if (!("ai_tells" in p)) return {};
+  const at = p.ai_tells;
+  if (!at || typeof at !== "object" || Array.isArray(at)) throw new Error("ai_tells: must be a mapping");
+  const list = (key) => {
+    if (!(key in at)) return [];
+    const v = at[key];
+    if (!Array.isArray(v) || !v.every((w) => typeof w === "string" && w.trim())) {
+      throw new Error(`ai_tells.${key}: must be a list of non-empty strings`);
+    }
+    return v;
+  };
+  return { extraBannedWords: list("extra_banned_words"), allowWords: list("allow_words") };
+}
+
+async function aiTellsChecks() {
+  try {
+    const { analyse, prepare, formatDetail } = await import(new URL("./ai-tells.mjs", import.meta.url));
+    const options = aiTellsOptions(P);
+    for (const c of analyse(prepare(fm, body), options).checks) {
+      results.push({ id: c.label, status: c.status, detail: formatDetail(c) });
+    }
+  } catch (e) {
+    // a tooling error, never a content result: report it (Sentry + Slack, error text and brand only) and stop
+    const message = `ai-tells check failed: ${e?.message || e}`;
+    console.error(message);
+    const brand = opt("--brand") || P.brand || "unknown";
+    spawnSync("python3", ["-I", path.join(ENGINE, "report_error.py"), "--route", "check.mjs", "--brand", brand, "--message", message],
+      { encoding: "utf8", stdio: ["ignore", "ignore", "inherit"] });
+    process.exit(2);
+  }
+}
+if (aiTells) await aiTellsChecks();
 
 // --- Rendered output -------------------------------------------------------------------------------
 async function get(url) {
@@ -203,9 +244,11 @@ if (baseUrl) await rendered();
 if (live) await liveLinks();
 
 let fails = 0;
+let warns = 0;
 for (const r of results) {
-  if (!r.ok) fails++;
-  console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.id}${r.detail ? `  [${r.detail}]` : ""}`);
+  if (r.status === "FAIL") fails++;
+  if (r.status === "WARN") warns++;
+  console.log(`${r.status}  ${r.id}${r.detail ? `  [${r.detail}]` : ""}`);
 }
-console.log(`${fails === 0 ? "ALL PASS" : `${fails} FAIL`} (${results.length} checks${baseUrl ? "" : ", static only: rerun with --base-url for rendered checks"})`);
+console.log(`${fails === 0 ? "ALL PASS" : `${fails} FAIL`} (${results.length} checks${warns ? `, ${warns} WARN` : ""}${baseUrl ? "" : ", static only: rerun with --base-url for rendered checks"})`);
 process.exit(fails ? 1 : 0);

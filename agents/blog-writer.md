@@ -52,6 +52,7 @@ The seed file (profile `seed_file`, relative to `~/dev`) is reference material f
 - Claims, credentials, client-name rules and the brand's vocabulary: exactly as rules.md says. Use no credential rules.md does not list.
 - Keep em dashes to at most one per post.
 - No "Here's" openers and none of the retired phrases in the tone guide.
+- Avoid AI tells: no AI-favoured words (delve, robust, seamless, pivotal, journey, crucial, vital, enhance and the like), no stock phrases ("it's worth noting", "when it comes to", "in today's"), no "not X, it's Y" or "not just X" constructions, no sentence opening with "Additionally," or "Moreover,", no trailing ", highlighting..." clauses and no emoji. The full list is in the blog-seo-aeo skill (`~/.claude/skills/blog-seo-aeo/SKILL.md`, AI tells), which the publisher runs.
 
 ## Service link
 

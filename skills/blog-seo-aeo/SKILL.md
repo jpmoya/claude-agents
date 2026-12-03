@@ -1,6 +1,6 @@
 ---
 name: blog-seo-aeo
-description: SEO, AEO and GEO pass for one blog post of one brand profile (the profile's site repo, <posts_dir>/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Never adds a fact that is not in the post or its sources.
+description: SEO, AEO and GEO pass for one blog post of one brand profile (the profile's site repo, <posts_dir>/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Also checks the wording for common AI-writing tells (A1 to A9, `--ai-tells`). Never adds a fact that is not in the post or its sources.
 ---
 
 # Blog SEO / AEO / GEO pass
@@ -10,11 +10,11 @@ One post at a time. The checker is read-only. You make the edits, then rerun it 
 The brand profile (`content/engine/profile.py <brand>` in the claude-agents checkout) gives the checker its domain, blog path, posts dir, CTA pattern (C6), banned alt-text words (F6), sitemap URL (R18) and the post-date timezone (F2). Pass `--brand <brand>` (default: the profile named in `content/brands/DEFAULT`) or `--profile-json <file>`.
 
 ```
-node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand>                                  # phase A: static
+node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --ai-tells                      # phase A: static + AI tells
 node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:3000 --live   # phase B: rendered + live links
 ```
 
-Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a usage or tooling error, such as running `npm ci` first.
+Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a usage or tooling error, such as running `npm ci` first. A `WARN` line (AI tells only) never fails the run; the summary line counts them, for example `ALL PASS (31 checks, 1 WARN, ...)`.
 
 ## Ground rule: no new facts
 
@@ -49,6 +49,32 @@ Each of these has a check ID in check.mjs.
 - F7: `shortAnswer` is 2 or 3 sentences and at most 320 characters. It answers the post's main buyer question and is rendered at the top of the page and in llms.txt.
 - F8 and F9: `faq` has 2 or 3 items. Every question ends in `?` and every answer comes from the body. This feeds FAQPage JSON-LD and the visible FAQ.
 - F10: There are no em or en dashes in frontmatter text.
+
+### AI tells (`--ai-tells`)
+
+Wording patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" guide. The check runs only on the post being published (Phase A with `--ai-tells`), never as a sweep: published posts are not re-checked or failed retroactively. A post passes Phase A only with zero FAILs; a WARN does not fail it, but fix it when you can without adding a fact.
+
+The checks read `title`, `description`, `shortAnswer`, every `faq` question and answer, and the body without code blocks, inline code, HTML/JSX tags and link URLs (link text is kept). Curly quotes count as straight ones. Rates are per 1000 of those words. Each line's detail is the hit count and up to 3 matched snippets.
+
+- A1: AI-favoured words (whole word, such as delve, robust, seamless, pivotal, journey, crucial, vital, enhance). FAIL on 1 or more hits.
+- A2: Stock phrases (such as "it's worth noting", "in today's", "when it comes to", "a wide range of", "more than just", "navigate the"). FAIL on 1 or more hits.
+- A3: Negative parallelism: "not just/merely/simply X", "not only X, but Y", "It's not X, it's Y", a sentence opening "At the end of the day,", "whether you're X or Y", "not because X, but Y". WARN on 1 hit, FAIL on 2 or more.
+- A4: Trailing commentary clauses (", highlighting...", ", ensuring...", ", making it...", ", allowing you..."). WARN on 1 or more.
+- A5: Sentences opening with "Additionally,", "Furthermore,", "Moreover,", "Ultimately,", "In addition,", "Overall,", "Notably,", "Importantly,", "Consequently," or "Indeed,". FAIL above 3 per 1000 words, otherwise WARN on 1 or more.
+- A6: Lists of three ("a, b and c"). WARN above 8 per 1000 words.
+- A7: Emoji. WARN on 1 or more.
+- A8: Title Case headings (3 or more words longer than 3 letters, all capitalised). WARN on 1 or more.
+- A9: `- **Label:** text` bullets. WARN on 4 or more.
+
+Two optional keys in the brand's `profile.yml` adjust A1 and A2 (each a list of non-empty strings; `profile.py` rejects anything else):
+
+```yaml
+ai_tells:
+  extra_banned_words: [synergistic]   # added to the A1 list (whole word, case-insensitive)
+  allow_words: [journey]              # removes a matching A1 word or A2 phrase, for a brand that legitimately uses it
+```
+
+Fix a tell by rewriting the sentence in the brand's voice (rules.md and the tone file), never by adding a claim. If an A FAIL can only be fixed by adding a claim, leave it failing and report it.
 
 ## Phase B: rendered output (publisher Step 3, after the hero and the build)
 
@@ -89,4 +115,4 @@ A post PR changes only `content/blog/<slug>.mdx` and its hero image. If an R che
 
 ## Report
 
-List the check IDs that failed and how each was fixed, and quote the final `ALL PASS` line from both phases.
+List the check IDs that failed and how each was fixed, any A WARN left and why, and quote the final `ALL PASS` line from both phases.

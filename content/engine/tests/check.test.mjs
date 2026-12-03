@@ -105,3 +105,115 @@ test("rendered checks use the profile domain, blog path and sitemap URL", async 
   assert.match(line(r, "R2"), /^PASS  R2 canonical is https:\/\/lobbyleaf\.com\/blog\/<slug>/);
   assert.match(line(r, "R18"), /^PASS  R18 robots.txt points to https:\/\/lobbyleaf\.com\/sitemap\.xml/);
 });
+
+// --- #892: --ai-tells (A1-A9) --------------------------------------------------------------------------
+const GOLDEN = fs.readFileSync(path.join(HERE, "golden/benjis/check.out"), "utf8");
+const FIRST_PARA = "Every January, the same thing happens near the front windows.";
+const withBody = (sentence) => POST.replace(FIRST_PARA, `${FIRST_PARA} ${sentence}`);
+const benjisProfile = () =>
+  JSON.parse(spawnSync("python3", [path.join(REPO, "content/engine/profile.py"), "benjis"], { encoding: "utf8" }).stdout);
+const profileFile = (p) => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "prof.")), "p.json");
+  fs.writeFileSync(f, JSON.stringify(p));
+  return f;
+};
+
+test("ai-tells AC 5: without --ai-tells the output is byte-identical to the frozen golden", () => {
+  const r = run([site(POST), SLUG]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, GOLDEN.replace(/exit=0\n$/, ""));
+  assert.doesNotMatch(r.stdout, /^WARN/m);
+  assert.doesNotMatch(r.stdout, / A1 /);
+});
+
+test("ai-tells AC 3/7: nine A lines after F10, one WARN, summary carries the WARN count, exit 0", () => {
+  const r = run([site(POST), SLUG, "--ai-tells"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split("\n");
+  const f10 = lines.findIndex((l) => l.includes(" F10 "));
+  assert.deepEqual(
+    lines.slice(f10 + 1, f10 + 10).map((l) => l.split("  ")[1].split(" ")[0]),
+    ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"],
+  );
+  assert.match(line(r.stdout, "A3"), /^WARN  A3 negative parallelism \("not X, it's Y"\)  \[1: "not just a few inches/);
+  assert.equal(line(r.stdout, "A1"), "PASS  A1 no AI-favoured words  [0]");
+  assert.equal(lines.at(-1), "ALL PASS (31 checks, 1 WARN, static only: rerun with --base-url for rendered checks)");
+});
+
+test("ai-tells AC 7: an A2 hit fails the run with exit 1", () => {
+  const r = run([site(withBody("In summary, water less.")), SLUG, "--ai-tells"]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(line(r.stdout, "A2"), /^FAIL  A2 no stock AI phrases  \[1: "In summary, water less"\]/);
+  assert.match(r.stdout.trimEnd().split("\n").at(-1), /^1 FAIL \(31 checks, /);
+});
+
+test("ai-tells AC 4: ai_tells.allow_words from --profile-json removes an A1 word", () => {
+  const post = site(withBody("Light is vital here."));
+  const allow = benjisProfile();
+  allow.ai_tells = { allow_words: ["vital"] };
+  assert.match(line(run([post, SLUG, "--profile-json", profileFile(allow), "--ai-tells"]).stdout, "A1"), /^PASS  A1 /);
+  const plain = run([post, SLUG, "--profile-json", profileFile(benjisProfile()), "--ai-tells"]);
+  assert.match(line(plain.stdout, "A1"), /^FAIL  A1 no AI-favoured words  \[1: "vital here"\]/);
+  assert.equal(plain.status, 1);
+});
+
+test("ai-tells AC 4: ai_tells.extra_banned_words from the profile adds an A1 word", () => {
+  const extra = benjisProfile();
+  extra.ai_tells = { extra_banned_words: ["radiator"] };
+  assert.match(line(run([site(POST), SLUG, "--profile-json", profileFile(extra), "--ai-tells"]).stdout, "A1"), /^FAIL  A1 /);
+});
+
+test("ai-tells AC 6: an AI word in faq[1].answer fails A1", () => {
+  const post = POST.replace('answer: "A 2024 PLOS ONE study', 'answer: "We delve into a 2024 PLOS ONE study');
+  assert.notEqual(post, POST);
+  assert.match(line(run([site(post), SLUG, "--ai-tells"]).stdout, "A1"), /^FAIL  A1 /);
+});
+
+test("ai-tells AC 6: an AI word only in a fenced code block, a link URL or the featuredImage path passes A1", () => {
+  const fenced = withBody("\n\n```\nwe delve here\n```\n");
+  const link = withBody("See [care](/delve-guide).");
+  const image = POST.replace(
+    'featuredImage: "/images/blog/winter-dry-air-office-plants.jpg"',
+    'featuredImage: "/images/blog/delve-tapestry.jpg"',
+  );
+  assert.notEqual(image, POST);
+  for (const post of [fenced, link, image]) {
+    assert.match(line(run([site(post), SLUG, "--ai-tells"]).stdout, "A1"), /^PASS  A1 /);
+  }
+});
+
+test("ai-tells AC 16: a wrong-typed ai_tells value is reported (route, release, environment) and exits 2", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ai-tells-err."));
+  const sink = path.join(tmp, "sink.jsonl");
+  const bad = benjisProfile();
+  bad.ai_tells = { allow_words: "x" };
+  const r = run([site(POST), SLUG, "--profile-json", profileFile(bad), "--ai-tells"], {
+    REPORT_ERROR_SINK: sink,
+    HOME: tmp,
+  });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /ai_tells\.allow_words/);
+  const events = fs.readFileSync(sink, "utf8").trim().split("\n").map((l) => JSON.parse(l).event);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].tags.route, "check.mjs");
+  assert.equal(events[0].tags.brand, "benjis");
+  assert.ok(events[0].release && events[0].release !== "unknown", events[0].release);
+  assert.ok(events[0].environment);
+  assert.match(events[0].message.formatted, /ai_tells\.allow_words: must be a list of non-empty strings/);
+});
+
+test("ai-tells AC 16: a content FAIL is not reported", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ai-tells-err."));
+  const sink = path.join(tmp, "sink.jsonl");
+  const r = run([site(withBody("In summary, water less.")), SLUG, "--ai-tells"], { REPORT_ERROR_SINK: sink, HOME: tmp });
+  assert.equal(r.status, 1);
+  assert.equal(fs.existsSync(sink), false);
+});
+
+test("ai-tells: without --ai-tells a broken ai_tells value is ignored (default path untouched)", () => {
+  const bad = benjisProfile();
+  bad.ai_tells = { allow_words: "x" };
+  const r = run([site(POST), SLUG, "--profile-json", profileFile(bad)]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, GOLDEN.replace(/exit=0\n$/, ""));
+});

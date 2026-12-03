@@ -34,3 +34,7 @@ run_case social-gate-closed SCHED_NOW="2026-12-02 10:10" "${SCHED[@]:1}" -- "${R
 
 # 5. SEO/AEO checker, offline, on a published post vendored from the site
 run_case check -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME/$SITE_REL" winter-dry-air-office-plants
+
+# 6. AI-tells wording checks (#892, opt-in --ai-tells; added after the #873 freeze, so not a pre-#873 capture).
+#    The default "check" case above stays byte-identical: the flag is the only difference.
+run_case check-ai-tells -- node "$REPO/skills/blog-seo-aeo/check.mjs" "$FX_HOME/$SITE_REL" winter-dry-air-office-plants --ai-tells
