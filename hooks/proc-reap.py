@@ -372,8 +372,7 @@ def live_sessions(table):
     for p in table.values():
         if CLAUDE_RE.search(p.args):
             clis.add(p.pid)
-            m = re.search(r'--session-id[ =]([0-9A-Za-z-]+)', p.args)
-            if m:
+            for m in re.finditer(r'--(?:session-id|resume)[ =]([0-9A-Za-z-]+)', p.args):
                 live.add(m.group(1))
     for p in table.values():
         if p.ppid in clis:
@@ -463,6 +462,13 @@ def is_test_command(cmd):
     return False
 
 
+def _pgid(pid):
+    try:
+        return os.getpgid(pid)
+    except OSError:
+        return pid
+
+
 def mode_guard(table, a, session):
     """-> (runs to end, attached runs that block)."""
     me, kids, prot = os.getuid(), children_map(table), protected_pids(table, a.pid_dir)
@@ -528,8 +534,8 @@ def main(argv=None):
             sys.stderr.write(
                 'BLOCKED: this session already has a test run in progress (pid %d, running %ds: %s). '
                 'Run one test command at a time: wait for that run to finish and read its output, '
-                'or stop it first (TaskStop, or kill %d), then run this again.\n'
-                % (r, table[r].age, table[r].args[:120], r))
+                'or stop it first (TaskStop on its task, or kill its whole process group: kill -- -%d), then run this again.\n'
+                % (r, table[r].age, table[r].args[:120], _pgid(r)))
             log_line(a.log, 'guard %s: blocked a second test run while %s is attached' % (session, describe(r, [r], table)))
             return 2
         return 0
