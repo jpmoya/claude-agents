@@ -38,7 +38,7 @@ beforeEach(() => {
   __resetRateLimiter();
 });
 
-const PROTECTED_ROUTES = ["/", "/status.json", "/pipelines"];
+const PROTECTED_ROUTES = ["/", "/status.json", "/pipelines", "/references"];
 
 describe("redirect-when-unauthenticated", () => {
   it.each(PROTECTED_ROUTES)(

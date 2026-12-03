@@ -4,7 +4,7 @@
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
 // POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, POST /insights/queue/push,
 // GET /insights/queue, POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written
-// (src/insight-queue.js; each takes an optional brand, #874), GET /robots.txt, GET /login,
+// (src/insight-queue.js; each takes an optional brand, #874), GET /references, GET /robots.txt, GET /login,
 // GET /auth/callback, else 404.
 // X-Robots-Tag: noindex is applied in one place to every response.
 //
@@ -18,7 +18,7 @@
 // reads the same host config as the pipeline reporter (skills/orchestrate/push-learnings.sh), so
 // a separate secret would buy no real isolation, just another `wrangler secret put` to forget.
 //
-// The human-facing routes (GET /, /status.json, /pipelines, /learnings) require a signed session
+// The human-facing routes (GET /, /status.json, /pipelines, /learnings, /references) require a signed session
 // cookie (Google OAuth 2.0 Authorization Code flow, see src/auth.js): unauthenticated -> 302 to
 // /login -> 302 to Google -> /auth/callback exchanges the code, checks the ALLOWED_EMAILS
 // allowlist, and issues the session cookie. See issue #11 / #4 §5 for the pre-existing
@@ -35,6 +35,7 @@ import {
   renderLearnings,
   renderPublishingPage,
   renderInsightsPage,
+  renderReferencesPage,
 } from "./render.js";
 import {
   PUBLISHING_KV_KEY,
@@ -299,6 +300,30 @@ async function handlePipelines(env) {
       release: env.RELEASE,
       environment: env.ENVIRONMENT,
       route: "/pipelines",
+    };
+    await captureError(err, tags, env);
+    return noindexResponse("Internal error", {
+      status: 500,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+}
+
+async function handleReferences(env) {
+  try {
+    const html = renderReferencesPage();
+    return noindexResponse(html, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "max-age=15",
+      },
+    });
+  } catch (err) {
+    const tags = {
+      release: env.RELEASE,
+      environment: env.ENVIRONMENT,
+      route: "/references",
     };
     await captureError(err, tags, env);
     return noindexResponse("Internal error", {
@@ -1086,6 +1111,13 @@ export default {
         return noindexResponse(null, { status: 405 });
       if (!(await requireSession(request, env))) return redirectTo("/login");
       return handlePipelines(env);
+    }
+
+    if (url.pathname === "/references") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      if (!(await requireSession(request, env))) return redirectTo("/login");
+      return handleReferences(env);
     }
 
     if (url.pathname === "/ci") {

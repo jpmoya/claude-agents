@@ -1102,11 +1102,11 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Seven-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights"); Insights goes to the queue page. The current page gets aria-current. */
+/** Eight-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights" | "References"); Insights goes to the queue page. The current page gets aria-current. */
 export function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights", "insights")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights", "insights")} ${link("/references", "References", "references")}</nav>`;
 }
 
 export const ROOT_VARS_CSS = `  :root {
@@ -1542,6 +1542,33 @@ ${renderStory()}
 ${renderIntakeDocs()}
 ${renderGroupedTracks(data)}
 ${renderLegend()}
+</body>
+</html>`;
+}
+
+/**
+ * References tab (issue #887): a static list of links. No JS, no KV access; reuses the Pipelines styles.
+ * @returns {string} full HTML document
+ */
+export function renderReferencesPage() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>References</title>
+<style>
+${PIPELINES_CSS}
+</style>
+</head>
+<body>
+${renderNav("references")}
+<h1>References</h1>
+<section class="group">
+  <ul>
+    <li><a href="https://claude.ai/artifact/7nbu818YR4HuTiHuXXHyvK" target="_blank" rel="noopener noreferrer">Pipeline Tick Flow</a></li>
+  </ul>
+</section>
 </body>
 </html>`;
 }
