@@ -7,7 +7,7 @@
 //   --base-url adds rendered checks (canonical, social tags, JSON-LD, robots.txt, llms.txt, sitemap);
 //   --live curls every internal link on the profile's domain (200, no redirect);
 //   --ai-tells adds the A1-A9 wording checks (ai-tells.mjs) after F10, with the profile's optional
-//   ai_tells.extra_banned_words / ai_tells.allow_words. A check may print WARN, which never fails the run.
+//   ai_tells.extra_banned_words / ai_tells.allow_words. Each A-check is PASS or FAIL, like every other check (#895).
 // Exit 0 = every check passed, 1 = at least one FAIL, 2 = usage/tooling error (an --ai-tells error is also
 // reported through content/engine/report_error.py).
 import fs from "node:fs";
@@ -121,25 +121,10 @@ check("F9 every faq question ends in '?' and has an answer", faq.length && faq.e
 check("F10 no em/en dash in frontmatter text", !/[—–]/.test(JSON.stringify(fm)), "");
 
 // --- AI tells (--ai-tells only) -------------------------------------------------------------------------
-// ai_tells.* reach check.mjs unvalidated through --profile-json, so they are checked here as profile.py does.
-function aiTellsOptions(p) {
-  if (!("ai_tells" in p)) return {};
-  const at = p.ai_tells;
-  if (!at || typeof at !== "object" || Array.isArray(at)) throw new Error("ai_tells: must be a mapping");
-  const list = (key) => {
-    if (!(key in at)) return [];
-    const v = at[key];
-    if (!Array.isArray(v) || !v.every((w) => typeof w === "string" && w.trim())) {
-      throw new Error(`ai_tells.${key}: must be a list of non-empty strings`);
-    }
-    return v;
-  };
-  return { extraBannedWords: list("extra_banned_words"), allowWords: list("allow_words") };
-}
-
+// ai_tells.* reach check.mjs unvalidated through --profile-json, so aiTellsOptions checks them as profile.py does.
 async function aiTellsChecks() {
   try {
-    const { analyse, prepare, formatDetail } = await import(new URL("./ai-tells.mjs", import.meta.url));
+    const { analyse, prepare, formatDetail, aiTellsOptions } = await import(new URL("./ai-tells.mjs", import.meta.url));
     const options = aiTellsOptions(P);
     for (const c of analyse(prepare(fm, body), options).checks) {
       results.push({ id: c.label, status: c.status, detail: formatDetail(c) });
@@ -244,11 +229,9 @@ if (baseUrl) await rendered();
 if (live) await liveLinks();
 
 let fails = 0;
-let warns = 0;
 for (const r of results) {
   if (r.status === "FAIL") fails++;
-  if (r.status === "WARN") warns++;
   console.log(`${r.status}  ${r.id}${r.detail ? `  [${r.detail}]` : ""}`);
 }
-console.log(`${fails === 0 ? "ALL PASS" : `${fails} FAIL`} (${results.length} checks${warns ? `, ${warns} WARN` : ""}${baseUrl ? "" : ", static only: rerun with --base-url for rendered checks"})`);
+console.log(`${fails === 0 ? "ALL PASS" : `${fails} FAIL`} (${results.length} checks${baseUrl ? "" : ", static only: rerun with --base-url for rendered checks"})`);
 process.exit(fails ? 1 : 0);

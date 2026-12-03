@@ -22,12 +22,12 @@ PASS  F9 every faq question ends in '?' and has an answer
 PASS  F10 no em/en dash in frontmatter text
 PASS  A1 no AI-favoured words  [0]
 PASS  A2 no stock AI phrases  [0]
-WARN  A3 negative parallelism ("not X, it's Y")  [1: "not just a few inches"]
+FAIL  A3 negative parallelism ("not X, it's Y")  [1: "not just a few inches"]
 PASS  A4 trailing "-ing" commentary clauses  [0]
 PASS  A5 transition openers (Additionally, Moreover...)  [0]
 PASS  A6 lists-of-three density  [6: "placement, watering and light can cause them" | "sinuses, mouth and throat increase when humidity" | "moisture, watering and light"]
 PASS  A7 no emoji  [0]
 PASS  A8 no Title Case headings  [0]
 PASS  A9 "**Label:** text" bullet runs  [0]
-ALL PASS (31 checks, 1 WARN, static only: rerun with --base-url for rendered checks)
-exit=0
+1 FAIL (31 checks, static only: rerun with --base-url for rendered checks)
+exit=1
