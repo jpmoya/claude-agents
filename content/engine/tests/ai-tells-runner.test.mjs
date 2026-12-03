@@ -20,6 +20,11 @@ const NM = process.env.CHECK_NODE_MODULES;
 if (!NM) throw new Error("set CHECK_NODE_MODULES to a node_modules dir holding gray-matter");
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "ai-tells-runner."));
+// a run that may report an error: the event goes to a temp sink and the Slack rate-limit stamp to a temp HOME
+const isolated = () => {
+  const tmp = tmpDir();
+  return { REPORT_ERROR_SINK: path.join(tmp, "sink.jsonl"), HOME: tmp };
+};
 const run = (args, env = {}) =>
   spawnSync("node", [RUNNER, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 // async spawn: the in-process http server must keep answering while the runner fetches
@@ -125,7 +130,7 @@ test("AC 15: a redirect is followed", async () => {
 });
 
 test("AC 15: a 404 URL is a tooling error, exit 2", async () => {
-  const r = await withServer((base) => runAsync([`${base}/missing`], { REPORT_ERROR_SINK: path.join(tmpDir(), "s") }));
+  const r = await withServer((base) => runAsync([`${base}/missing`], isolated()));
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /404/);
   assert.equal(r.stdout, "");
@@ -145,7 +150,7 @@ test("AC 16: ai_tells.allow_words [robust] from --profile-json clears A1 on dirt
 test("AC 16: --brand loads the profile through profile.py; an unknown brand exits 2", () => {
   const ok = run([path.join(FX, "clean.mdx"), "--brand", "benjis"]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  const bad = run([path.join(FX, "clean.mdx"), "--brand", "nope"], { REPORT_ERROR_SINK: path.join(tmpDir(), "s") });
+  const bad = run([path.join(FX, "clean.mdx"), "--brand", "nope"], isolated());
   assert.equal(bad.status, 2, bad.stdout + bad.stderr);
   assert.match(bad.stderr, /profile/);
 });
@@ -172,21 +177,21 @@ for (const [brand, rel, slug] of [
 
 // --- AC 18: usage and tooling errors --------------------------------------------------------------------------------
 test("AC 18: bad-frontmatter.mdx (invalid YAML) exits 2", () => {
-  const r = run([path.join(FX, "bad-frontmatter.mdx")], { REPORT_ERROR_SINK: path.join(tmpDir(), "s") });
+  const r = run([path.join(FX, "bad-frontmatter.mdx")], isolated());
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /frontmatter/i);
   assert.equal(r.stdout, "");
 });
 
 test("AC 18: a missing file exits 2 with a usage message on stderr", () => {
-  const r = run([path.join(tmpDir(), "nope.mdx")], { REPORT_ERROR_SINK: path.join(tmpDir(), "s") });
+  const r = run([path.join(tmpDir(), "nope.mdx")], isolated());
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /^usage: node check\.mjs <file\|url> \[--brand <b> \| --profile-json <file>\]$/m);
 });
 
 test("AC 18: no argument and an unknown flag are usage errors, exit 2", () => {
   for (const args of [[], ["--brand", "benjis"], [path.join(FX, "clean.mdx"), "--nope"], [path.join(FX, "clean.mdx"), "--brand"]]) {
-    const r = run(args);
+    const r = run(args, isolated());
     assert.equal(r.status, 2, `${args}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /^usage: /m, String(args));
   }
@@ -195,7 +200,7 @@ test("AC 18: no argument and an unknown flag are usage errors, exit 2", () => {
 test("AC 18: a wrong-typed ai_tells value exits 2", () => {
   const p = profile("benjis");
   p.ai_tells = { allow_words: "robust" };
-  const r = run([path.join(FX, "clean.mdx"), "--profile-json", profileFile(p)], { REPORT_ERROR_SINK: path.join(tmpDir(), "s") });
+  const r = run([path.join(FX, "clean.mdx"), "--profile-json", profileFile(p)], isolated());
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /ai_tells\.allow_words: must be a list of non-empty strings/);
 });
