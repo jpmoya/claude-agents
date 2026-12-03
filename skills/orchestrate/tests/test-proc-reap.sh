@@ -350,7 +350,7 @@ test_rp_sweep_failure_is_captured_and_kills_are_announced() {
   rp_obs_run 3 ""
   assert_contains "$RP_CURL" "https://sentry.example.invalid/api/42/store/" "a failed sweep is sent to Sentry" || return 1
   assert_contains "$RP_CURL" '"route":"supervisor/orphan-sweep"' "route tag" || return 1
-  assert_contains "$RP_CURL" "\"release\":\"$(git -C "$ROOT_RP" rev-parse HEAD)\"" "release tag is the commit SHA" || return 1
+  assert_contains "$RP_CURL" "\"release\":\"$(git -C "$ROOT_RP" rev-parse HEAD 2>/dev/null || echo unknown)\"" "release tag is the commit SHA" || return 1
   assert_contains "$RP_CURL" "\"environment\":\"$(hostname -s | tr '[:upper:]' '[:lower:]')\"" "environment tag is the host" || return 1
   assert_contains "$RP_CURL" "orphan sweep failed (exit 3)" "fixed message" || return 1
   assert_contains "$RP_CURL" "https://hooks.example.invalid/T/B/x" "and posted to Slack" || return 1
