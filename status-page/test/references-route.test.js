@@ -34,7 +34,9 @@ describe("GET /references — route", () => {
 
   it("is static: no script, no auto-refresh, no KV read or write", async () => {
     const kv = createMockKV();
-    const html = await (await getReferences(makeEnv({ STATUS: kv }))).text();
+    const res = await getReferences(makeEnv({ STATUS: kv }));
+    expect(res.status).toBe(200);
+    const html = await res.text();
     expect(html).not.toContain("<script");
     expect(html).not.toContain('http-equiv="refresh"');
     expect(kv._calls().get).toBe(0);

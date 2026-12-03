@@ -64,6 +64,7 @@ describe("redirect-when-unauthenticated", () => {
         env,
         {},
       );
+      expect(res.status).toBe(302);
       expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
     },
   );
