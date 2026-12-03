@@ -131,10 +131,15 @@ trap - TERM INT HUP
 # #897: the stage is over, so whatever it started dies with it. Every process the stage's claude started (tool shells and what
 # they left under PID 1 after a timeout, background test runs, dev servers, MCP servers) carries CLAUDE_CODE_SESSION_ID=$SID,
 # the uuid this wrapper gave the stage; proc-reap.py ends those trees (TERM, then KILL after 3 s). Done before the tee drain
-# below, since an orphan holding the stage's stdout is what keeps a tee open. Never blocks or fails the stage.
+# below, since an orphan holding the stage's stdout is what keeps a tee open. Bounded (60 s inside, 90 s wall); a failure or
+# timeout alerts (Sentry + Slack) and never changes the stage's exit code or its stage_end row.
 REAP_PY=$(proc_reap_py 2>/dev/null); [ -n "$REAP_PY" ] || REAP_PY="$HERE/../../hooks/proc-reap.py"
 if [ -n "$SID" ] && [ "${STAGE_REAP_ENABLED:-1}" = 1 ] && [ -f "$REAP_PY" ]; then
-  python3 "$REAP_PY" --session "$SID" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" </dev/null >/dev/null 2>&1
+  if type _ad_bounded >/dev/null 2>&1; then   # hard wall bound: a hung ps/sysctl must never hold the stage's exit
+    _ad_bounded 90 python3 "$REAP_PY" --session "$SID" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" >/dev/null 2>&1
+  else
+    python3 "$REAP_PY" --session "$SID" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" </dev/null >/dev/null 2>&1
+  fi
   REAP_RC=$?
   [ "$REAP_RC" -eq 0 ] || { proc_reap_alert stage-run/cleanup "stage cleanup failed (exit $REAP_RC)" 2>/dev/null || true; }
 fi

@@ -1090,8 +1090,8 @@ proc_reap_alert() {
 orphan_sweep() {
   local py out rc n oldest
   py=$(proc_reap_py); [ -f "$py" ] || return 0
-  out=$(python3 "$py" --sweep --min-age "${ORPHAN_REAP_MIN_AGE:-900}" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" \
-          --report "$LOGDIR/orphans-left.txt" </dev/null 2>/dev/null); rc=$?
+  out=$(_ad_bounded 90 python3 "$py" --sweep --min-age "${ORPHAN_REAP_MIN_AGE:-900}" --pid-dir "$PIPE" \
+          --log "$LOGDIR/proc-reap.log" --report "$LOGDIR/orphans-left.txt"); rc=$?   # 124: ran past the 90 s wall bound
   if [ "$rc" -ne 0 ]; then proc_reap_alert supervisor/orphan-sweep "orphan sweep failed (exit $rc)"; return 0; fi
   n=$(printf '%s\n' "$out" | grep -c '^END ')
   [ "$n" -gt 0 ] || return 0

@@ -10,15 +10,18 @@ Every process an agent starts inherits its session's CLAUDE_CODE_SESSION_ID (pip
 and that survives setsid and reparenting. Three modes use it:
 
   --session <id>   stage-run.sh, after the stage's claude exited: end every process tree still carrying that session
-                   id (orphaned test runs, dev servers, MCP servers). The id is the uuid stage-run.sh itself gave the
-                   stage, so nothing outside that stage can match.
+                   id (what the stage's tool calls started: orphaned test runs, background jobs, dev servers). The id is
+                   the uuid stage-run.sh itself gave the stage, so nothing outside that stage can match. The stage's MCP
+                   servers do not carry it (they inherit the launching orchestrator's id); they exit on their own when the
+                   CLI closes their stdin, and the sweep catches any left once that session is over.
   --sweep          supervisor tick backstop for orphan trees (root reparented to PID 1 / the user's systemd) started by a
                    pipeline stage (PIPELINE_AGENT in the env): ends any such tree once its session is over (no claude CLI
                    runs it; --dead-min-age), and a test/build runner tree once --min-age old or its working directory
                    (a removed worktree) is gone. Other pipeline orphans are listed in --report, never killed.
   --guard          limit-shells.sh, before a pipeline session's Bash call that runs a test suite: one test run per
                    session. The session's earlier run whose tool call is gone (no claude ancestor) is ended; one that
-                   is still attached to the session (a background task) blocks the new call (exit 2).
+                   is still attached to the session (a background task) blocks the new call (exit 10; limit-shells.sh
+                   maps only that code to its own exit 2, so a usage error here can never refuse a command).
 
 Never touched, in every mode: another user's processes, this process and its ancestors, any tree with a claude CLI in
 it (a live stage, stage-run.sh, an orchestrator wrapper, an interactive session), pids in --pid-dir/*.pid, the
@@ -28,7 +31,7 @@ pipeline's own scripts (~/.claude/skills|hooks), and anything with a CI runner e
 Linux reads /proc; macOS reads `ps` plus sysctl(KERN_PROCARGS2) for the environment (Apple platform binaries such as
 /bin/sh, tail and sleep hide theirs; the node/npm/vitest processes that matter do not). --table <json> replaces the
 live process table (tests); --dry-run prints what would be ended without signalling anything. Exit 3: the cleanup itself
-failed (callers alert); --guard always fails open.
+failed or ran past --time-limit (callers alert); --guard fails open (exit 0) on any error or timeout.
 """
 import argparse
 import glob
@@ -52,6 +55,19 @@ SYSTEMD_USER_RE = re.compile(r'(^|/)systemd --user(\s|$)')
 CI_ENV_KEYS = ('GITHUB_ACTIONS', 'RUNNER_TRACKING_ID', 'RUNNER_NAME', 'ACTIONS_RUNNER_HOOK_JOB_STARTED')
 TEST_RUNNERS = ('vitest', 'jest', 'pytest')
 WRAPPERS = ('env', 'time', 'nice', 'nohup', 'command', 'exec', 'caffeinate')
+GUARD_BLOCKED = 10  # --guard: refuse the command (limit-shells.sh turns this, and only this, into the hook's exit 2)
+
+
+class TimeLimit(Exception):
+    pass
+
+
+def _time_limit(secs):
+    def _raise(signum, frame):
+        raise TimeLimit('ran past %ss' % secs)
+    if secs and secs > 0 and hasattr(signal, 'SIGALRM'):
+        signal.signal(signal.SIGALRM, _raise)
+        signal.alarm(int(secs))
 
 
 class Proc(object):
@@ -150,8 +166,8 @@ def load_live():
             ppid, start = int(rest[1]), int(rest[19])
             table[pid] = Proc(pid, ppid, uid, int(uptime - start / float(tck)), cmd, start)
     else:
-        out = subprocess.run(['ps', '-axww', '-o', 'pid=,ppid=,uid=,etime=,command='],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True).stdout
+        out = subprocess.run(['ps', '-axww', '-o', 'pid=,ppid=,uid=,etime=,command='], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, timeout=30).stdout
         for line in out.splitlines():
             f = line.split(None, 4)
             if len(f) < 4:
@@ -469,6 +485,15 @@ def _pgid(pid):
         return pid
 
 
+def _stop_hint(pid, table):
+    """How to stop an attached run. The process-group kill is offered only when that group is the run's own, never a
+    group a claude ancestor (the agent's own CLI) is in."""
+    g = _pgid(pid)
+    if any(CLAUDE_RE.search(table[q].args) and _pgid(q) == g for q in ancestors(pid, table)):
+        return 'TaskStop on its task'
+    return 'TaskStop on its task, or kill its whole process group: kill -- -%d' % g
+
+
 def mode_guard(table, a, session):
     """-> (runs to end, attached runs that block)."""
     me, kids, prot = os.getuid(), children_map(table), protected_pids(table, a.pid_dir)
@@ -510,7 +535,10 @@ def main(argv=None):
     ap.add_argument('--grace', type=float, default=3.0, help='seconds between SIGTERM and SIGKILL')
     ap.add_argument('--table', default=None, help='JSON process table instead of the live one (tests)')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--time-limit', type=float, default=None,
+                    help='seconds before giving up (default 20 for --guard, 60 otherwise; 0 = none)')
     a = ap.parse_args(argv)
+    _time_limit(a.time_limit if a.time_limit is not None else (20 if a.guard else 60))
 
     if a.guard:
         try:
@@ -534,10 +562,10 @@ def main(argv=None):
             sys.stderr.write(
                 'BLOCKED: this session already has a test run in progress (pid %d, running %ds: %s). '
                 'Run one test command at a time: wait for that run to finish and read its output, '
-                'or stop it first (TaskStop on its task, or kill its whole process group: kill -- -%d), then run this again.\n'
-                % (r, table[r].age, table[r].args[:120], _pgid(r)))
+                'or stop it first (%s), then run this again.\n'
+                % (r, table[r].age, table[r].args[:120], _stop_hint(r, table)))
             log_line(a.log, 'guard %s: blocked a second test run while %s is attached' % (session, describe(r, [r], table)))
-            return 2
+            return GUARD_BLOCKED
         return 0
 
     try:
@@ -547,10 +575,14 @@ def main(argv=None):
         log_line(a.log, 'fail: %r' % (e,))
         return 3
     label = 'session %s' % a.session if a.session is not None else 'sweep'
-    for r, unit in picked:
-        print('END %s' % describe(r, unit, table))
-        log_line(a.log, '%s: %sended %s' % (label, 'would have ' if a.dry_run else '', describe(r, unit, table)))
-    end_trees([u for _, u in picked], table, a.grace, a.dry_run)
+    try:
+        for r, unit in picked:
+            print('END %s' % describe(r, unit, table))
+            log_line(a.log, '%s: %sended %s' % (label, 'would have ' if a.dry_run else '', describe(r, unit, table)))
+        end_trees([u for _, u in picked], table, a.grace, a.dry_run)
+    except Exception as e:
+        log_line(a.log, 'fail: %r' % (e,))
+        return 3
     return 0
 
 

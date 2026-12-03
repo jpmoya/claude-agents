@@ -16,14 +16,14 @@ HOOK_INPUT=""; [ -t 0 ] || HOOK_INPUT=$(cat 2>/dev/null)
 
 # Test-run guard (#897), pipeline sessions only (PIPELINE_AGENT is set in every stage's env; interactive sessions never have it):
 # before a command that starts a test runner, proc-reap.py ends this session's earlier test run whose tool call is gone (an
-# orphan nobody can read) and refuses (exit 2) while an earlier run is still attached to the session. The cheap text match keeps
+# orphan nobody can read) and refuses (its exit 10, this hook's exit 2) while an earlier run is still attached to the session. The cheap text match keeps
 # python off every other Bash call. Any failure in the guard lets the command through.
 if [ -n "${PIPELINE_AGENT:-}" ] && [ "${TEST_RUN_GUARD_ENABLED:-1}" = 1 ] && \
    printf '%s' "$HOOK_INPUT" | grep -Eq 'test|vitest|jest|playwright|pytest'; then
-  REAP_PY="$(cd "$(dirname "$0")" && pwd)/proc-reap.py"
+  REAP_PY="${PROC_REAP_PY:-$(cd "$(dirname "$0")" && pwd)/proc-reap.py}"
   if [ -f "$REAP_PY" ]; then
     printf '%s' "$HOOK_INPUT" | python3 "$REAP_PY" --guard --log "${PROC_REAP_LOG:-$HOME/logs/pipeline/proc-reap.log}" >/dev/null
-    [ $? -eq 2 ] && exit 2
+    [ $? -eq 10 ] && exit 2   # 10 = "blocked" only; any other code (a crash, an argparse usage error = 2) lets the command through
   fi
 fi
 
