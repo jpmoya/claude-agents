@@ -155,7 +155,7 @@ class HeldReviewTests(WrapperCase):
                               BLOGMERGE_PR_FILE=pr, BLOGMERGE_HTTP_FILE=self.write_jsonl(self.tmp / "h.json", []))
         self.assertNotIn("held for JP review", out)
         self.assertIn("WOULD MERGE #7", out)
-        self.assertIn("https://gocrewhero.com/blog/a-post", out)
+        self.assertIn("https://lobbyleaf.com/blog/a-post", out)
 
     def test_benjis_published_lines_do_not_count_for_field_services(self):
         d = self.profiles({"field-services": {"state.dir": "~/dev/benjis-content-engine/pipeline/state"}})

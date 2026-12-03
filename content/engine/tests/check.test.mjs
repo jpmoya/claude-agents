@@ -85,12 +85,12 @@ test("unknown brand is a usage error", () => {
 });
 
 test("rendered checks use the profile domain, blog path and sitemap URL", async () => {
-  const canon = "https://gocrewhero.com/blog/" + SLUG;
+  const canon = "https://lobbyleaf.com/blog/" + SLUG;
   const srv = http.createServer((req, res) => {
     if (req.url === `/blog/${SLUG}`) {
       res.end(`<link rel="canonical" href="${canon}"><meta property="og:url" content="${canon}">`);
     } else if (req.url === "/robots.txt") {
-      res.end("User-agent: *\nAllow: /\nSitemap: https://gocrewhero.com/sitemap.xml\n");
+      res.end("User-agent: *\nAllow: /\nSitemap: https://lobbyleaf.com/sitemap.xml\n");
     } else res.end("");
   });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
@@ -102,6 +102,6 @@ test("rendered checks use the profile domain, blog path and sitemap URL", async 
     p.on("close", () => ok(out));
   });
   srv.close();
-  assert.match(line(r, "R2"), /^PASS  R2 canonical is https:\/\/gocrewhero\.com\/blog\/<slug>/);
-  assert.match(line(r, "R18"), /^PASS  R18 robots.txt points to https:\/\/gocrewhero\.com\/sitemap\.xml/);
+  assert.match(line(r, "R2"), /^PASS  R2 canonical is https:\/\/lobbyleaf\.com\/blog\/<slug>/);
+  assert.match(line(r, "R18"), /^PASS  R18 robots.txt points to https:\/\/lobbyleaf\.com\/sitemap\.xml/);
 });

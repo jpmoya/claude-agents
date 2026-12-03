@@ -1,19 +1,21 @@
-# Brand profile for CrewHero (the field service software, https://gocrewhero.com; company Crew Hero Inc., per the
-# site's docs/legal/privacy-policy.md and terms-of-service.md). The directory and brand key stay `field-services`.
+# Brand profile for Lobbyleaf (software for interior plant maintenance companies, https://lobbyleaf.com; company
+# Lobbyleaf Inc., the intended entity name per the site's docs/legal/privacy-policy.md, to be confirmed at
+# incorporation). Renamed from the old brand on 2026-12-03 (Benjis-Plants/benjis-field-services#39). The directory and
+# brand key stay `field-services`.
 # Disabled: cron skips it until JP enables it (public accounts, possible Buffer seat cost). Read only through
 # content/engine/profile.py.
 brand: field-services
 enabled: false
-display_name: "CrewHero"
-# how the social-copy prompt introduces the brand (the site's own line, gocrewhero.com/llms.txt)
-about: "CrewHero (field service software for recurring-visit businesses)"
+display_name: "Lobbyleaf"
+# how the social-copy prompt introduces the brand (the site's own line, lobbyleaf.com/llms.txt)
+about: "Lobbyleaf (software for interior plant maintenance companies)"
 
 site:
   repo: Benjis-Plants/benjis-field-services
   clone: ~/benjis-field-services
   posts_dir: content/blog
   images_dir: public/images/blog
-domain: https://gocrewhero.com
+domain: https://lobbyleaf.com
 blog_path: /blog
 
 timezones:
@@ -58,7 +60,8 @@ cta:
   path: /demo
 
 alt_text:
-  banned_words: ["benji's", "benjis", "our", "crewhero", "crew hero"]
+  # the brand name never goes in alt text; the old brand name stays banned too
+  banned_words: ["benji's", "benjis", "our", "lobbyleaf", "crewhero", "crew hero"]
 
 photos:
   drive_folder_id: null

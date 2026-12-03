@@ -40,7 +40,7 @@ class SchedulerFixtureCase(EngineCase):
             prs.append({"number": n, "headRefName": f"blog/{slug}", "mergedAt": "2026-12-01T15:00:00Z",
                         "files": [{"filename": f"content/blog/{slug}.mdx", "status": "added"}]})
         http = {}
-        for dom in ("https://www.benjis.com", "https://gocrewhero.com"):
+        for dom in ("https://www.benjis.com", "https://lobbyleaf.com"):
             http[f"{dom}/blog"] = [200, "text/html"]
             for slug in ("x", "y"):
                 http[f"{dom}/blog/{slug}"] = [200, "text/html"]
@@ -124,7 +124,7 @@ class PerBrandDedupeTests(SchedulerFixtureCase):
         self.assertIn("WOULD SCHEDULE x linkedin (channel fs-org linkedin) extract 1 mode customScheduled dueAt "
                       "2026-12-02T16:00:00Z", out)
         self.assertIn("extract 2 mode customScheduled dueAt 2026-12-08T16:00:00Z", out)
-        self.assertIn("https://gocrewhero.com/blog/x", out)
+        self.assertIn("https://lobbyleaf.com/blog/x", out)
         self.assertNotIn("instagram", out)
 
 
