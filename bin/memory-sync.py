@@ -14,8 +14,12 @@ Rules (nothing is ever deleted, on either side):
       only local changed -> push local; only store changed -> take store; both changed -> the store copy wins and the
       local copy is kept next to it as <name>.conflict-<host>-<date>.md (no content lost). MEMORY.md is line-unioned.
   * A file that looks like it holds a credential is NEVER pushed (names reported, values never printed).
+  * A file missing locally is always restored from the store, also when the project's whole memory/ folder is gone. A
+    store project with no matching project on this host is named in the output and left alone (no folder is invented).
+  * An error on one file skips only that file; the run then exits non-zero and does not write memory-sync.last-ok.
+Errors are sent to Sentry when SENTRY_DSN is set in the same conf file: exception type, project key and host only.
 """
-import argparse, hashlib, json, os, re, shutil, subprocess, sys, time
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, uuid
 
 HOME = os.path.expanduser("~")
 HOST = os.environ.get("HOST_ID") or ("mac" if sys.platform == "darwin" else "vm")
@@ -40,15 +44,17 @@ def sha(b):
 
 
 def load_conf(path):
-    conf = {"MEMORY_REMOTE": "", "MEMORY_STORE": os.path.join(HOME, ".claude", "memory-store")}
+    conf = {"MEMORY_REMOTE": "", "SENTRY_DSN": "", "MEMORY_STORE": os.path.join(HOME, ".claude", "memory-store")}
     if os.path.exists(path):
         for m in re.finditer(r'^([A-Z_]+)=["\']?([^"\'\n]*)', open(path).read(), re.M):
             conf[m.group(1)] = os.path.expandvars(os.path.expanduser(m.group(2).strip())) if m.group(1) == "MEMORY_STORE" else m.group(2).strip()
     return conf
 
 
-def project_keys():
-    """encoded project dir name -> logical key, for dirs that have a memory/ folder with files."""
+def project_keys(store_keys=()):
+    """encoded project dir name -> logical key, for dirs that have a memory/ folder with files, plus, for each store key
+    none of those covers, the project dir it belongs to on this host. Only home may be created: for anything else the dir
+    must already exist, because Claude Code's folder naming cannot be reproduced reliably from a path."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     man = json.load(open(os.path.join(root, "infra", "host-manifest.json")))
     enc = lambda p: os.path.expanduser(p).replace("/", "-").replace(".", "-")
@@ -59,28 +65,42 @@ def project_keys():
             if r.get(h):
                 # paths from either host: normalise "~" to this host's home so encoded names compare
                 repo_enc[r[h].replace("~", "HOME")] = r["name"]
-    out = {}
-    pdir = os.path.join(HOME, ".claude", "projects")
-    for d in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
-        mem = os.path.join(pdir, d, "memory")
-        if not (os.path.isdir(mem) and os.listdir(mem)):
-            continue
+    here = {"repo-" + r["name"]: r[HOST] for r in man["repos"] if r.get(HOST)}   # where each repo lives on this host
+
+    def key_of(d):
         if d == home_enc:
-            out[d] = "home"; continue
-        key = None
-        if d.startswith(home_enc + "-"):
-            rest = d[len(home_enc) + 1:]
-            for rp, name in repo_enc.items():
-                if rest == rp.replace("HOME/", "").replace("/", "-").replace(".", "-"):
-                    key = "repo-" + name; break
-            key = key or "path-" + rest
-        else:
-            key = "other-" + d
-        out[d] = key
+            return "home"
+        if not d.startswith(home_enc + "-"):
+            return "other-" + d
+        rest = d[len(home_enc) + 1:]
+        for rp, name in repo_enc.items():
+            if rest == rp.replace("HOME/", "").replace("/", "-").replace(".", "-"):
+                return "repo-" + name
+        return "path-" + rest
+
+    pdir = os.path.join(HOME, ".claude", "projects")
+    dirs = sorted(d for d in os.listdir(pdir) if os.path.isdir(os.path.join(pdir, d))) if os.path.isdir(pdir) else []
+    out = {}
+    for d in dirs:
+        mem = os.path.join(pdir, d, "memory")
+        if os.path.isdir(mem) and os.listdir(mem):
+            out[d] = key_of(d)
+    for key in store_keys:
+        if key in out.values():
+            continue
+        matches = [d for d in dirs if key_of(d) == key]
+        if key == "home":
+            matches = [home_enc]
+        elif key in here and enc(here[key]) in matches:    # several folders map to this repo: this host's path wins
+            matches = [enc(here[key])]
+        if matches:
+            out[matches[0]] = key
     return out
 
 
 def secret_hit(data):
+    if data is None:
+        return False
     t = data.decode("utf-8", "ignore")
     return any(r.search(t) for r in SECRET_RES)
 
@@ -97,10 +117,71 @@ def union_lines(a, b):
     return ("\n".join(out).rstrip() + "\n").encode()
 
 
+def write_atomic(path, data):
+    """Write aside then rename, so a failed write (disk full) never leaves a truncated file that the next run would push."""
+    path = os.path.realpath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        if os.path.isfile(path):
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def conflict_name(rel, data, folders, stamp):
+    """First conflict-copy name for `rel` that overwrites no different content in any of `folders`."""
+    stem = re.sub(r"\.md$", "", rel) + f".conflict-{HOST}-{stamp}"
+    name, n = stem + ".md", 1
+    while any(os.path.exists(p) and open(p, "rb").read() != data for p in (os.path.join(f, name) for f in folders)):
+        n += 1
+        name = f"{stem}-{n}.md"
+    return name
+
+
+def capture(dsn, exc, key=None):
+    """Send one error to Sentry; no-op without a DSN, never raises. The exception TYPE, project key and host only: the
+    message and traceback are left out because they name files."""
+    if not dsn:
+        return
+    try:
+        m = re.fullmatch(r"(https?)://([^@:/]+)(?::[^@/]*)?@([^/]+)/(\d+)/?", dsn)
+        if not m:
+            print("memory-sync: SENTRY_DSN is not a valid DSN - error not reported"); return
+        proto, public_key, host, project = m.groups()
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        release = sh("git", "-C", root, "rev-parse", "HEAD").stdout.strip() or "unknown"
+        tags = {"release": release, "environment": HOST, "route": "memory-sync"}
+        if key:
+            tags["project"] = key
+        event = {"event_id": uuid.uuid4().hex, "timestamp": time.strftime("%FT%TZ", time.gmtime()), "level": "error",
+                 "platform": "python", "release": release, "environment": HOST, "tags": tags,
+                 "exception": {"values": [{"type": type(exc).__name__}]}}
+        body = "\n".join(json.dumps(x) for x in ({"event_id": event["event_id"]}, {"type": "event"}, event)).encode()
+        req = urllib.request.Request(f"{proto}://{host}/api/{project}/envelope/", body, {
+            "Content-Type": "application/x-sentry-envelope",
+            "X-Sentry-Auth": f"Sentry sentry_version=7, sentry_key={public_key}, sentry_client=memory-sync/1"})
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception as e:
+        print(f"memory-sync: could not report the error: {type(e).__name__}")
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--conf")
     a = ap.parse_args()
     conf = load_conf(a.conf or os.path.join(PIPE_CFG, "memory-sync.conf"))
+    try:
+        return sync(a, conf)
+    except Exception as e:
+        capture(conf["SENTRY_DSN"], e)
+        raise
+
+
+def sync(a, conf):
     if not conf["MEMORY_REMOTE"]:
         print("memory-sync: not configured (MEMORY_REMOTE unset) - nothing done"); return 0
     store = conf["MEMORY_STORE"]
@@ -117,8 +198,12 @@ def main():
     st_path = os.path.join(PIPE_CFG, "memory-sync.state.json")
     state = json.load(open(st_path)) if os.path.exists(st_path) else {}
     stamp = time.strftime("%Y%m%d")
-    blocked, pushed, pulled, conflicts = [], 0, 0, 0
-    for d, key in project_keys().items():
+    blocked, pushed, pulled, conflicts, errors = [], 0, 0, 0, 0
+    sroot = os.path.join(store, "memory")
+    store_keys = [k for k in (sorted(os.listdir(sroot)) if os.path.isdir(sroot) else [])
+                  if any(fs for _, _, fs in os.walk(os.path.join(sroot, k)))]
+    projects = project_keys(store_keys)
+    for d, key in projects.items():
         lmem = os.path.join(HOME, ".claude", "projects", d, "memory")
         smem = os.path.join(store, "memory", key)
         rels = set()
@@ -128,34 +213,40 @@ def main():
                     rels.add(os.path.relpath(os.path.join(dp, f), base))
         for rel in sorted(rels):
             lp, sp = os.path.join(lmem, rel), os.path.join(smem, rel)
-            lb = open(lp, "rb").read() if os.path.isfile(lp) else None
-            sb = open(sp, "rb").read() if os.path.isfile(sp) else None
-            lh, sh_ = (sha(lb) if lb is not None else None), (sha(sb) if sb is not None else None)
             sk = f"{key}/{rel}"
-            base = state.get(sk)
-            if lh == sh_:
-                state[sk] = lh; continue
-            def put(path, data):
-                if a.dry_run: return
-                os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "wb").write(data)
-            if sb is None or (lh != base and sh_ == base):          # local-only change: push
-                if secret_hit(lb):
-                    blocked.append(sk); continue
-                put(sp, lb); pushed += 1; state[sk] = lh
-            elif lb is None or (sh_ != base and lh == base):        # store-only change: take
-                put(lp, sb); pulled += 1; state[sk] = sh_
-            else:                                                   # both changed
-                if rel == "MEMORY.md":
-                    if secret_hit(lb): blocked.append(sk); continue
-                    merged = union_lines(sb, lb); put(sp, merged); put(lp, merged); state[sk] = sha(merged)
-                else:
-                    if secret_hit(lb): blocked.append(sk); continue
-                    cname = re.sub(r"\.md$", "", rel) + f".conflict-{HOST}-{stamp}.md"
-                    put(os.path.join(smem, cname), lb); put(os.path.join(lmem, cname), lb)
-                    put(lp, sb); state[sk] = sh_; conflicts += 1
+            try:
+                lb = open(lp, "rb").read() if os.path.isfile(lp) else None
+                sb = open(sp, "rb").read() if os.path.isfile(sp) else None
+                lh, sh_ = (sha(lb) if lb is not None else None), (sha(sb) if sb is not None else None)
+                base = state.get(sk)
+                if lh == sh_:
+                    state[sk] = lh; continue
+                def put(path, data):
+                    if not a.dry_run: write_atomic(path, data)
+                if lb is None:                                          # missing locally: always restore
+                    put(lp, sb); pulled += 1; state[sk] = sh_
+                elif sb is None or (lh != base and sh_ == base):        # local-only change: push
+                    if secret_hit(lb):
+                        blocked.append(sk); continue
+                    put(sp, lb); pushed += 1; state[sk] = lh
+                elif sh_ != base and lh == base:                        # store-only change: take
+                    put(lp, sb); pulled += 1; state[sk] = sh_
+                else:                                                   # both changed
+                    if rel == "MEMORY.md":
+                        if secret_hit(lb): blocked.append(sk); continue
+                        merged = union_lines(sb, lb); put(sp, merged); put(lp, merged); state[sk] = sha(merged)
+                    else:
+                        if secret_hit(lb): blocked.append(sk); continue
+                        cname = conflict_name(rel, lb, (smem, lmem), stamp)
+                        put(os.path.join(smem, cname), lb); put(os.path.join(lmem, cname), lb)
+                        put(lp, sb); state[sk] = sh_; conflicts += 1
+            except Exception as e:                                      # skip this file only; its state is not advanced
+                errors += 1
+                print(f"memory-sync: error on {sk}: {type(e).__name__}")
+                capture(conf["SENTRY_DSN"], e, key)
     if not a.dry_run:
         os.makedirs(PIPE_CFG, exist_ok=True); json.dump(state, open(st_path, "w"), indent=0)
-        sh("git", "add", "-A", cwd=store)
+        sh("git", "add", "-A", "--ignore-errors", cwd=store)   # one unreadable file must not hold back the rest
         if sh("git", "status", "--porcelain", cwd=store).stdout.strip():
             sh("git", "commit", "-q", "-m", f"memory sync from {HOST}", cwd=store)
         for _ in range(2):
@@ -165,11 +256,15 @@ def main():
             sh("git", "pull", "-q", "--rebase", "origin", branch, cwd=store)
         else:
             print("memory-sync: push failed: " + r.stderr.strip()[:200]); return 1
-        open(os.path.join(PIPE_CFG, "memory-sync.last-ok"), "w").write(time.strftime("%FT%TZ", time.gmtime()))
+        if not errors:                                      # stays stale so host-drift's memory:stale alert fires
+            open(os.path.join(PIPE_CFG, "memory-sync.last-ok"), "w").write(time.strftime("%FT%TZ", time.gmtime()))
     print(f"memory-sync: pushed {pushed}, pulled {pulled}, conflicts kept {conflicts}, blocked-as-secret {len(blocked)}")
     for b in blocked:
         print("  NOT PUSHED (looks like a credential, scrub it): " + b)
-    return 0
+    unmapped = [k for k in store_keys if k not in projects.values()]
+    if unmapped:
+        print("memory-sync: not restored, no matching project on this host: " + ", ".join(unmapped))
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":
