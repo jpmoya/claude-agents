@@ -1,6 +1,7 @@
 // src/index.js — router, bearer auth, Google sign-in, rate limiting, response headers.
 //
-// Routes: POST /beat, GET /status.json, GET /, GET /pipelines, GET /ci, POST /backlog-priority,
+// Routes: POST /beat, GET /status.json, GET /, GET /pipelines, GET /ci, GET /jobs, POST /prs/push, GET /prs
+// (src/pending-prs.js), POST /backlog-priority,
 // POST /learnings/push, GET /learnings, POST /learnings/edit, POST /learnings/delete,
 // POST /publishing/push, GET /publishing, POST /insights/push, GET /insights, POST /insights/queue/push,
 // GET /insights/queue, POST /insights/queue/decide, GET /insights/queue/next, POST /insights/queue/written
@@ -26,7 +27,7 @@
 // session cookie (plain HTML forms, no JS, no new CSRF mechanism — SameSite=Lax already blocks a
 // cross-site POST from carrying the cookie, same as every other human-facing write here).
 
-import { validateBeatPayload } from "./validate.js";
+import { validateBeatPayload, validatePendingPrsSnapshot } from "./validate.js";
 import {
   renderPage,
   renderPipelines,
@@ -36,7 +37,13 @@ import {
   renderPublishingPage,
   renderInsightsPage,
   renderReferencesPage,
+  renderPendingPrsPage,
 } from "./render.js";
+import {
+  PENDING_PRS_KV_KEY,
+  MAX_PENDING_PRS_PUSH_BYTES,
+  loadPendingPrsRecord,
+} from "./pending-prs.js";
 import {
   PUBLISHING_KV_KEY,
   MAX_PUBLISHING_PUSH_BYTES,
@@ -380,6 +387,76 @@ async function handleJobs(env) {
       route: "/jobs",
     };
     await captureError(err, tags, env);
+    return noindexResponse("Internal error", {
+      status: 500,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+}
+
+/**
+ * POST /prs/push — the pending-PR snapshot (skills/orchestrate/push-pending-prs.sh, from the supervisor tick
+ * on one host). Bearer auth and rate limiter as /learnings/push. The body is validated against
+ * validatePendingPrsSnapshot (400 on a wrong shape, 413 over the cap) and replaces KV key prs:pending:items
+ * wholesale, never merged: a PR closed since the last run is simply absent from the next snapshot.
+ */
+async function handlePendingPrsPush(request, env) {
+  const route = "/prs/push";
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(ip)) return noindexResponse(null, { status: 429 });
+  if (!isBearerAuthorized(request, env)) return noindexResponse(null, { status: 401 });
+
+  const rawBody = await request.text();
+  const byteLength = new TextEncoder().encode(rawBody).length;
+  if (byteLength > MAX_PENDING_PRS_PUSH_BYTES)
+    return noindexResponse(null, { status: 413 });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return noindexResponse(null, { status: 400 });
+  }
+  const result = validatePendingPrsSnapshot(parsed);
+  if (!result.ok) return noindexResponse(null, { status: 400 });
+
+  try {
+    await env.STATUS.put(
+      PENDING_PRS_KV_KEY,
+      JSON.stringify({ ...result.value, received_at: new Date().toISOString() }),
+    );
+  } catch (err) {
+    await captureError(
+      err,
+      { release: env.RELEASE, environment: env.ENVIRONMENT, route },
+      env,
+    );
+    return noindexResponse("Internal error", {
+      status: 500,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+  return noindexResponse(null, { status: 204 });
+}
+
+/** GET /prs — the Pending PRs tab: the last stored snapshot grouped by repo, or the empty state. `no-store`. */
+async function handlePendingPrsPage(env) {
+  try {
+    const record = loadPendingPrsRecord(await env.STATUS.get(PENDING_PRS_KV_KEY));
+    const html = renderPendingPrsPage(record, Math.floor(Date.now() / 1000));
+    return noindexResponse(html, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    await captureError(
+      err,
+      { release: env.RELEASE, environment: env.ENVIRONMENT, route: "/prs" },
+      env,
+    );
     return noindexResponse("Internal error", {
       status: 500,
       headers: { "Content-Type": "text/plain" },
@@ -1132,6 +1209,19 @@ export default {
         return noindexResponse(null, { status: 405 });
       if (!(await requireSession(request, env))) return redirectTo("/login");
       return handleJobs(env);
+    }
+
+    if (url.pathname === "/prs/push") {
+      if (request.method !== "POST")
+        return noindexResponse(null, { status: 405 });
+      return handlePendingPrsPush(request, env);
+    }
+
+    if (url.pathname === "/prs") {
+      if (request.method !== "GET")
+        return noindexResponse(null, { status: 405 });
+      if (!(await requireSession(request, env))) return redirectTo("/login");
+      return handlePendingPrsPage(env);
     }
 
     if (url.pathname === "/backlog-priority") {

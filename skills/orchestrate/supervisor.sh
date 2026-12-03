@@ -132,6 +132,11 @@ report_status_async "tick"
 # throttles itself, never fails the tick, and is a no-op without wrangler or a Cloudflare credential.
 [ "${STATUS_PAGE_DEPLOY_ENABLED:-0}" = 1 ] && ( "$HERE/status-page-deploy.sh" >/dev/null 2>&1 & ) 9>&-
 
+# Pending PRs tab: on the one host with PENDING_PRS_PUSH_ENABLED=1, push the open PRs of the scripts/ci-metrics.repos repos to the status page
+# (GET /prs). Same shape as the deploy above: backgrounded, outside the lock, 9>&-; it throttles itself (one push per 3 h, one `gh pr list` per
+# repo per push) and never fails the tick.
+[ "${PENDING_PRS_PUSH_ENABLED:-0}" = 1 ] && ( "$HERE/push-pending-prs.sh" >/dev/null 2>&1 & ) 9>&-
+
 # Scheduled app workflows (#769) are not fired from the tick (#783): they have their own 1-minute cron job (installed by install.sh),
 # because a tick takes 6-60 minutes and the release router must fire every 5.
 

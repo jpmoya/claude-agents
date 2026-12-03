@@ -12,6 +12,7 @@ import { deriveAlerts } from "./alerts.js";
 import { selectGoalSnapshot, formatAge } from "./goal-snapshot.js";
 import { PIPELINES } from "./pipelines.js";
 import { CI_QUEUE_CATEGORY_VOCAB } from "./vocab.js";
+import { PENDING_PRS_STALE_SECS } from "./pending-prs.js";
 
 // Auto-refresh interval in seconds. Must stay <= 30 (AC15). Grepped directly by tests.
 export const PAGE_REFRESH_SECS = 20;
@@ -1102,11 +1103,11 @@ function renderCiRunnersSection(runners, runnersTotalSampled) {
   </section>`;
 }
 
-/** Eight-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Learnings" | "Publishing" | "Insights" | "References"); Insights goes to the queue page. The current page gets aria-current. */
+/** Nine-link nav ("Status" | "Pipelines" | "CI" | "Jobs" | "Pending PRs" | "Learnings" | "Publishing" | "Insights" | "References"); Insights goes to the queue page. The current page gets aria-current. */
 export function renderNav(current) {
   const link = (href, label, key) =>
     `<a href="${href}"${current === key ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights", "insights")} ${link("/references", "References", "references")}</nav>`;
+  return `<nav>${link("/", "Status", "status")} ${link("/pipelines", "Pipelines", "pipelines")} ${link("/ci", "CI", "ci")} ${link("/jobs", "Jobs", "jobs")} ${link("/prs", "Pending PRs", "prs")} ${link("/learnings", "Learnings", "learnings")} ${link("/publishing", "Publishing", "publishing")} ${link("/insights/queue", "Insights", "insights")} ${link("/references", "References", "references")}</nav>`;
 }
 
 export const ROOT_VARS_CSS = `  :root {
@@ -1369,6 +1370,133 @@ ${CI_PAGE_CSS}
 <body>
 ${renderNav("jobs")}
 <h1>Scheduled jobs</h1>
+${body}
+</body>
+</html>`;
+}
+
+// ---- Pending PRs tab: the last snapshot push-pending-prs.sh stored (src/pending-prs.js), grouped by repo.
+
+const PR_CI_BADGES = {
+  passing: ["live", "passing"],
+  failing: ["offline", "failing"],
+  pending: ["stale", "running"],
+  none: ["nodata", "no checks"],
+};
+const PR_REVIEW_BADGES = {
+  approved: ["live", "approved"],
+  changes_requested: ["offline", "changes requested"],
+  review_required: ["stale", "needs review"],
+};
+
+/** PR age: minutes under an hour, hours under two days, whole days after that. */
+function formatPrAge(secs) {
+  const mins = Math.max(0, Math.floor(secs / 60));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+}
+
+function prCreatedMs(pr) {
+  const ms = typeof pr.created_at === "string" ? Date.parse(pr.created_at) : NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Oldest first (the PR waiting longest leads); a PR without a creation time goes last. */
+function sortPrsOldestFirst(prs) {
+  return [...prs].sort((a, b) => {
+    const am = prCreatedMs(a);
+    const bm = prCreatedMs(b);
+    if (am === null && bm === null) return 0;
+    if (am === null) return 1;
+    if (bm === null) return -1;
+    return am - bm;
+  });
+}
+
+function renderPrRow(pr, nowEpochSecs) {
+  const label = pr.title ? `#${esc(pr.number)} ${esc(pr.title)}` : `#${esc(pr.number)}`;
+  const link = isPrUrl(pr.url) ? `<a href="${esc(pr.url)}">${label}</a>` : label;
+  const draft = pr.is_draft === true ? ' <span class="badge nodata">draft</span>' : "";
+  const [ciClass, ciText] = PR_CI_BADGES[pr.ci_status] || PR_CI_BADGES.none;
+  const review = PR_REVIEW_BADGES[pr.review_state];
+  const reviewCell = review
+    ? `<span class="badge ${review[0]}">${review[1]}</span>`
+    : '<span class="muted">no review rule</span>';
+  const createdMs = prCreatedMs(pr);
+  const age = createdMs === null ? "" : formatPrAge(nowEpochSecs - Math.floor(createdMs / 1000));
+  return `<tr class="pr-row"><td data-label="PR">${link}${draft}</td><td data-label="Author">${esc(pr.author)}</td><td data-label="CI"><span class="badge ${ciClass}">${ciText}</span></td><td data-label="Review">${reviewCell}</td><td data-label="Age">${age}</td></tr>`;
+}
+
+function renderPrRepoSection(entry, nowEpochSecs) {
+  const prs = Array.isArray(entry.prs) ? entry.prs : [];
+  const heading = `<a href="https://github.com/${esc(entry.repo)}/pulls">${esc(entry.repo)}</a> <span class="count">${prs.length}</span>`;
+  const body =
+    prs.length === 0
+      ? '<p class="empty">No open PRs.</p>'
+      : `<div class="table-scroll"><table>
+      <thead><tr class="cols"><th>PR</th><th>Author</th><th>CI</th><th>Review</th><th>Age</th></tr></thead>
+      <tbody>${sortPrsOldestFirst(prs).map((pr) => renderPrRow(pr, nowEpochSecs)).join("")}</tbody>
+    </table></div>`;
+  return `<section class="group prs-repo">
+    <h2>${heading}</h2>
+    ${body}
+  </section>`;
+}
+
+function renderPrSummary(record, nowEpochSecs) {
+  const repoCount = record.repos.length;
+  const prCount = record.repos.reduce((n, r) => n + (Array.isArray(r.prs) ? r.prs.length : 0), 0);
+  const updated = formatCet(record.received_at);
+  const receivedMs = typeof record.received_at === "string" ? Date.parse(record.received_at) : NaN;
+  const stale =
+    Number.isNaN(receivedMs) || nowEpochSecs - Math.floor(receivedMs / 1000) >= PENDING_PRS_STALE_SECS;
+  const summary = `<p class="prs-summary">${prCount} open PR${prCount === 1 ? "" : "s"} across ${repoCount} repo${repoCount === 1 ? "" : "s"}${updated ? ` · updated ${updated} CET` : ""}</p>`;
+  const staleNote = stale
+    ? `<p class="prs-stale"><span class="badge stale">stale</span> No update for over ${PENDING_PRS_STALE_SECS / 3600} h: the collector may be down.</p>`
+    : "";
+  return `${summary}${staleNote}`;
+}
+
+const PENDING_PRS_CSS = `  .prs-summary { font-size: 0.9rem; color: var(--muted); margin: -0.5rem 0 1rem; }
+  .prs-stale { font-size: 0.85rem; color: var(--muted); margin: 0 0 1rem; }
+  section.prs-repo h2 { display: flex; align-items: center; gap: 0.5rem; }
+  section.prs-repo h2 .count { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+  .muted { color: var(--muted); font-size: 0.8rem; }`;
+
+/**
+ * Pending PRs tab: the open PRs across JP's repos from the last pushed snapshot (POST /prs/push),
+ * one section per repo. `record` is loadPendingPrsRecord's result (null before the first push).
+ * @param {({generated_at: string, repos: object[], received_at: string|null}) | null} record
+ * @param {number} nowEpochSecs
+ * @returns {string} full HTML document
+ */
+export function renderPendingPrsPage(record, nowEpochSecs) {
+  let body;
+  if (!record || !Array.isArray(record.repos)) {
+    body =
+      '<p class="empty">No pending-PR snapshot yet. The collector (skills/orchestrate/push-pending-prs.sh) fills this tab a few times a day.</p>';
+  } else if (record.repos.length === 0) {
+    body = `${renderPrSummary(record, nowEpochSecs)}<p class="empty">The last snapshot listed no repos.</p>`;
+  } else {
+    body = `${renderPrSummary(record, nowEpochSecs)}${record.repos.map((r) => renderPrRepoSection(r, nowEpochSecs)).join("\n")}`;
+  }
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="${PAGE_REFRESH_SECS}">
+<title>Pending PRs</title>
+<style>
+${CI_PAGE_CSS}
+${PENDING_PRS_CSS}
+</style>
+</head>
+<body>
+${renderNav("prs")}
+<h1>Pending PRs</h1>
 ${body}
 </body>
 </html>`;
