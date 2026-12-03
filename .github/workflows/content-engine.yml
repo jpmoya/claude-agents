@@ -11,6 +11,7 @@ on:
       - 'content/**'
       - 'agents/blog-*.md'
       - 'skills/blog-seo-aeo/**'
+      - 'skills/ai-tells/**'
       - 'skills/orchestrate/push-insight-queue.sh'
       - 'status-page/src/insight*'
       - '.github/workflows/content-engine.yml'

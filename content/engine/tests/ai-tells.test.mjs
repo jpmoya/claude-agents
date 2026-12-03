@@ -1,14 +1,33 @@
 // #892: the A1-A9 AI-tells rules in skills/blog-seo-aeo/ai-tells.mjs (pure module, no site, no gray-matter).
+// #895: every rule is strict (PASS or FAIL, no WARN tier); the writer skill skills/ai-tells/ reuses the module.
 // Run: node --test content/engine/tests/ai-tells.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyse, prepare, formatDetail } from "../../../skills/blog-seo-aeo/ai-tells.mjs";
+import {
+  analyse as analyseModule,
+  prepare,
+  formatDetail,
+  aiTellsOptions,
+  A1_WORDS,
+  A2_PHRASES,
+} from "../../../skills/blog-seo-aeo/ai-tells.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODULE = path.resolve(HERE, "../../../skills/blog-seo-aeo/ai-tells.mjs");
+const RUNNER = path.resolve(HERE, "../../../skills/ai-tells/check.mjs");
+const WRITER_SKILL = path.resolve(HERE, "../../../skills/ai-tells/SKILL.md");
+const CHECK = path.resolve(HERE, "../../../skills/blog-seo-aeo/check.mjs");
+
+// #895 AC 4: every analyse() call in this file goes through here, so the last test can assert no status is WARN
+const SEEN_STATUSES = new Set();
+const analyse = (...args) => {
+  const r = analyseModule(...args);
+  for (const c of r.checks) SEEN_STATUSES.add(c.status);
+  return r;
+};
 
 // body-only post: no frontmatter fields, so the scanned text is exactly the body
 const run = (body, opts) => analyse(prepare({}, body), opts);
@@ -157,32 +176,32 @@ test("A3 (5) look-alike: 'whether you're' with no 'or'", () => {
 test("A3 (6): 'not because X, but' fires", () => {
   assert.equal(hits("Plants droop not because of light, but because of water.", "A3"), 1);
 });
-test("A3: 1 hit is WARN, 2 hits FAIL", () => {
-  assert.equal(status("This is not just a plant.", "A3"), "WARN");
+test("A3: 1 hit FAILs, 2 hits FAIL", () => {
+  assert.equal(status("This is not just a plant.", "A3"), "FAIL");
   assert.equal(status("This is not just a plant. It's not the light, it's the water.", "A3"), "FAIL");
 });
 
 // --- A4 -------------------------------------------------------------------------------------------
-test("A4: trailing ', highlighting' clause warns", () => {
+test("A4: trailing ', highlighting' clause fails", () => {
   assert.equal(hits("Plants were added, highlighting the lobby.", "A4"), 1);
-  assert.equal(status("Plants were added, highlighting the lobby.", "A4"), "WARN");
+  assert.equal(status("Plants were added, highlighting the lobby.", "A4"), "FAIL");
 });
 test("A4 look-alike: sentence-opening 'Highlighting'", () => {
   assert.equal(hits("Highlighting the lobby was the goal.", "A4"), 0);
 });
 
 // --- A5 -------------------------------------------------------------------------------------------
-test("A5: one 'Moreover,' opener in 400 words is WARN (2.5 per 1000)", () => {
+test("A5: one 'Moreover,' opener in 400 words FAILs (2.5 per 1000)", () => {
   const r = run(`${filler(397)} Moreover, ferns grow.`);
   assert.equal(r.words, 400);
   assert.equal(get(r, "A5").count, 1);
-  assert.equal(get(r, "A5").status, "WARN");
+  assert.equal(get(r, "A5").status, "FAIL");
 });
-test("A5: 3 openers in exactly 1000 words is WARN (3.0 is not > 3)", () => {
+test("A5: 3 openers in exactly 1000 words FAILs (no density allowance)", () => {
   const r = run(`${filler(991)} Moreover, ferns grow. Additionally, ferns grow. Indeed, ferns grow.`);
   assert.equal(r.words, 1000);
   assert.equal(get(r, "A5").count, 3);
-  assert.equal(get(r, "A5").status, "WARN");
+  assert.equal(get(r, "A5").status, "FAIL");
 });
 test("A5: 4 openers in 1000 words is FAIL", () => {
   const r = run(`${filler(988)} Moreover, ferns grow. Additionally, ferns grow. Indeed, ferns grow. Overall, ferns grow.`);
@@ -202,20 +221,20 @@ test("A5: an opener at the start of a paragraph counts", () => {
 });
 
 // --- A6 -------------------------------------------------------------------------------------------
-test("A6: 9 triads in 100 words is WARN", () => {
+test("A6: 9 triads in 100 words FAILs", () => {
   const r = run(`${"Ferns, palms and ivy. ".repeat(9)}${filler(64)}`);
   assert.equal(r.words, 100);
   assert.equal(get(r, "A6").count, 9);
-  assert.equal(get(r, "A6").status, "WARN");
+  assert.equal(get(r, "A6").status, "FAIL");
 });
-test("A6: exactly 8 triads per 1000 words is PASS (8.0 is not > 8), 9 is WARN", () => {
+test("A6: exactly 8 triads per 1000 words is PASS (8.0 is not > 8), 9 FAILs", () => {
   const eight = run(`${"Ferns, palms and ivy. ".repeat(8)}${filler(968)}`);
   assert.equal(eight.words, 1000);
   assert.equal(get(eight, "A6").count, 8);
   assert.equal(get(eight, "A6").status, "PASS");
   const nine = run(`${"Ferns, palms and ivy. ".repeat(9)}${filler(964)}`);
   assert.equal(nine.words, 1000);
-  assert.equal(get(nine, "A6").status, "WARN");
+  assert.equal(get(nine, "A6").status, "FAIL");
 });
 test("A6 look-alike: one triad in 1000 words is PASS", () => {
   const r = run(`Ferns, palms and ivy. ${filler(996)}`);
@@ -225,18 +244,18 @@ test("A6 look-alike: one triad in 1000 words is PASS", () => {
 });
 
 // --- A7 -------------------------------------------------------------------------------------------
-test("A7: an emoji warns", () => {
+test("A7: an emoji fails", () => {
   assert.equal(hits("Water weekly 🌿", "A7"), 1);
-  assert.equal(status("Water weekly 🌿", "A7"), "WARN");
+  assert.equal(status("Water weekly 🌿", "A7"), "FAIL");
 });
 test("A7 look-alike: a text smiley", () => {
   assert.equal(hits("Water weekly :)", "A7"), 0);
 });
 
 // --- A8 -------------------------------------------------------------------------------------------
-test("A8: a Title Case heading warns", () => {
+test("A8: a Title Case heading fails", () => {
   assert.equal(hits("## How To Water Office Plants\n\nText.", "A8"), 1);
-  assert.equal(status("## How To Water Office Plants\n\nText.", "A8"), "WARN");
+  assert.equal(status("## How To Water Office Plants\n\nText.", "A8"), "FAIL");
 });
 test("A8 look-alike: a sentence-case heading with a proper noun", () => {
   assert.equal(hits("## How often should Benji's water a Ficus?\n\nText.", "A8"), 0);
@@ -246,10 +265,10 @@ test("A8: a '#' line inside a fenced code block is not a heading", () => {
 });
 
 // --- A9 -------------------------------------------------------------------------------------------
-test("A9: 4 '**Label:** text' bullets warn", () => {
+test("A9: 4 '**Label:** text' bullets fail", () => {
   const body = "- **Light:** bright\n".repeat(4);
   assert.equal(hits(body, "A9"), 4);
-  assert.equal(status(body, "A9"), "WARN");
+  assert.equal(status(body, "A9"), "FAIL");
 });
 test("A9 look-alike: 3 such bullets PASS", () => {
   const body = "- **Light:** bright\n".repeat(3);
@@ -291,4 +310,93 @@ test("detail: count, then up to 3 quoted snippets joined by ' | '", () => {
   const many = get(run("Robust. Robust. Robust. Robust."), "A1");
   assert.equal(many.count, 4);
   assert.equal(many.snippets.length, 3);
+});
+
+// --- #895: strict rules, former-WARN inputs FAIL (AC 1), negatives stay PASS (AC 3) --------------------------------
+const statusOf = (input, id) => get(analyse(input), id).status;
+test("#895 AC 1 A3: exactly one 'not just' construction FAILs", () => {
+  assert.equal(status(`It is not just water. ${filler(50)}`, "A3"), "FAIL");
+});
+test("#895 AC 1 A4: one ', highlighting the need' clause FAILs", () => {
+  assert.equal(status(`Plants were moved, highlighting the need for light. ${filler(50)}`, "A4"), "FAIL");
+});
+test("#895 AC 1 A5: one 'Additionally,' opener at about 1 per 1000 words FAILs", () => {
+  const r = run(`Additionally, ferns grow. ${filler(990)}`);
+  assert.equal(r.words, 993);
+  assert.equal(get(r, "A5").count, 1);
+  assert.equal(get(r, "A5").status, "FAIL");
+});
+test("#895 AC 1 A6: 9 lists of three in 1000 words (above 8 per 1000) FAILs", () => {
+  const r = run(`${"Ferns, palms and ivy. ".repeat(9)}${filler(964)}`);
+  assert.equal(r.words, 1000);
+  assert.equal(get(r, "A6").count, 9);
+  assert.equal(get(r, "A6").status, "FAIL");
+});
+test("#895 AC 1 A7: one emoji FAILs", () => {
+  assert.equal(status(`${filler(50)} 🌿`, "A7"), "FAIL");
+});
+test("#895 AC 1 A8: one Title Case heading passed in headings FAILs", () => {
+  assert.equal(statusOf({ text: filler(50), headings: ["Why Office Plants Need Light"], rawBody: "" }, "A8"), "FAIL");
+});
+test("#895 AC 1 A9: four '- **Label:** text' bullets in rawBody FAIL", () => {
+  const rawBody = "- **Light:** bright\n- **Water:** weekly\n- **Soil:** loose\n- **Pot:** drained\n";
+  assert.equal(statusOf({ text: filler(50), headings: [], rawBody }, "A9"), "FAIL");
+});
+test("#895 AC 3: A6 at exactly 8 per 1000 words stays PASS", () => {
+  const r = run(`${"Ferns, palms and ivy. ".repeat(8)}${filler(968)}`);
+  assert.equal(r.words, 1000);
+  assert.equal(get(r, "A6").status, "PASS");
+});
+test("#895 AC 3: three '- **Label:** text' bullets stay PASS", () => {
+  const rawBody = "- **Light:** bright\n- **Water:** weekly\n- **Soil:** loose\n";
+  assert.equal(statusOf({ text: filler(50), headings: [], rawBody }, "A9"), "PASS");
+});
+test("#895 AC 3: a sentence-case heading stays PASS", () => {
+  assert.equal(statusOf({ text: filler(50), headings: ["Why office plants need light"], rawBody: "" }, "A8"), "PASS");
+});
+test("#895 AC 3: clean filler stays PASS on every rule", () => {
+  for (const c of run(filler(50)).checks) assert.equal(c.status, "PASS", c.id);
+});
+
+// --- #895 AC 8: aiTellsOptions lives in ai-tells.mjs (one rule source), check.mjs imports it ---------------------
+test("#895 AC 8: aiTellsOptions is exported from ai-tells.mjs and validates ai_tells", () => {
+  assert.deepEqual(aiTellsOptions({}), {});
+  assert.deepEqual(aiTellsOptions({ ai_tells: { allow_words: ["journey"] } }), {
+    extraBannedWords: [],
+    allowWords: ["journey"],
+  });
+  assert.throws(() => aiTellsOptions({ ai_tells: [] }), /ai_tells: must be a mapping/);
+  assert.throws(
+    () => aiTellsOptions({ ai_tells: { allow_words: "x" } }),
+    /ai_tells\.allow_words: must be a list of non-empty strings/,
+  );
+  assert.throws(() => aiTellsOptions({ ai_tells: { extra_banned_words: [" "] } }), /ai_tells\.extra_banned_words/);
+});
+test("#895 AC 8: check.mjs no longer defines aiTellsOptions", () => {
+  assert.doesNotMatch(fs.readFileSync(CHECK, "utf8"), /function aiTellsOptions/);
+});
+
+// --- #895 AC 12/13: the writer skill skills/ai-tells/ ------------------------------------------------------------
+test("#895 AC 12: skills/ai-tells/SKILL.md has a ### A1 .. ### A9 heading each, and its frontmatter name", () => {
+  const md = fs.readFileSync(WRITER_SKILL, "utf8");
+  assert.match(md, /^---\nname: ai-tells\ndescription: \S/);
+  for (let i = 1; i <= 9; i++) assert.match(md, new RegExp(`^### A${i}\\b`, "m"), `### A${i}`);
+});
+test("#895 AC 13: the runner imports the one rule module and copies no A1 word or A2 phrase", () => {
+  assert.ok(A1_WORDS.length > 50 && A2_PHRASES.length > 20);
+  assert.ok(A1_WORDS.includes("robust") && A2_PHRASES.includes("when it comes to"));
+  const src = fs.readFileSync(RUNNER, "utf8");
+  assert.ok(src.includes("blog-seo-aeo/ai-tells.mjs"));
+  for (const entry of [...A1_WORDS, ...A2_PHRASES]) {
+    for (const q of ['"', "'", "`"]) {
+      assert.ok(!src.toLowerCase().includes(`${q}${entry}${q}`), `runner holds the literal ${q}${entry}${q}`);
+    }
+  }
+});
+
+// --- #895 AC 4: keep last: no analyse() call in this file ever returned WARN ---------------------------------------
+test("#895 AC 4: every status returned by analyse in this file is PASS or FAIL", () => {
+  assert.ok(SEEN_STATUSES.size > 0);
+  for (const s of SEEN_STATUSES) assert.ok(s === "PASS" || s === "FAIL", `status ${s}`);
+  assert.doesNotMatch(fs.readFileSync(MODULE, "utf8"), /WARN/);
 });

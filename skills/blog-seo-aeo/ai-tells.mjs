@@ -1,11 +1,14 @@
-// AI-tells rules A1-A9 for check.mjs --ai-tells (#892): wording patterns typical of AI-written prose, after
-// Wikipedia's "Signs of AI writing" field guide. Pure and deterministic: no I/O and no dependencies.
+// AI-tells rules A1-A9 for check.mjs --ai-tells (#892) and the writer's skills/ai-tells/check.mjs (#895): wording
+// patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" field guide. The one place the rules,
+// word lists, phrases and thresholds live. Pure and deterministic: no I/O and no dependencies.
 //   prepare(fm, body)  -> { text, headings, rawBody }: the scanned text (title, description, shortAnswer, every faq
 //                         question and answer, and the body without fenced code, inline code, tags and link URLs)
 //   analyse(input, { extraBannedWords, allowWords }) -> { words, checks: [{ id, label, status, count, snippets }] }
+//                         status is "PASS" or "FAIL" (strict, #895)
+//   aiTellsOptions(profile) -> { extraBannedWords, allowWords } from the profile's ai_tells (throws on a bad value)
 //   formatDetail(check) -> "<count>" or "<count>: \"snippet\" | \"snippet\"" (at most 3 snippets)
 
-const A1_WORDS = [
+export const A1_WORDS = [
   "delve", "delves", "delving", "tapestry", "testament", "pivotal", "realm", "embark", "intricate", "intricacies",
   "vibrant", "bustling", "nestled", "boasts", "showcasing", "showcases", "underscores", "underscoring", "unwavering",
   "seamless", "seamlessly", "robust", "leverage", "leveraging", "elevate", "elevates", "empower", "empowers",
@@ -15,7 +18,7 @@ const A1_WORDS = [
   "journey", "unlock", "unlocks", "unleash", "harness", "streamline", "streamlines", "streamlined",
   "effortless", "effortlessly", "crucial", "vital", "enhance", "enhances",
 ];
-const A2_PHRASES = [
+export const A2_PHRASES = [
   "it's worth noting", "it is worth noting", "it's important to note", "it is important to note", "in today's",
   "fast-paced", "let's dive", "dive into", "in conclusion", "in summary", "look no further", "the world of",
   "take it to the next level", "to the next level", "plays a crucial role", "plays a vital role", "plays a key role",
@@ -110,20 +113,38 @@ export function analyse({ text = "", headings = [], rawBody = "" } = {}, { extra
   });
   const a9 = [...normalise(rawBody).matchAll(A9)].map((m) => m[0].trim());
 
-  const status = (fail, warn) => (fail ? "FAIL" : warn ? "WARN" : "PASS");
+  // strict (#895): two statuses only, each rule FAILs at its lowest trigger point
+  const status = (fail) => (fail ? "FAIL" : "PASS");
   const mk = (id, list, st) => ({ id, label: LABELS[id], status: st, count: list.length, snippets: list.slice(0, 3) });
   const checks = [
-    mk("A1", snippets(a1), status(a1.length >= 1, false)),
-    mk("A2", snippets(a2), status(a2.length >= 1, false)),
-    mk("A3", snippets(a3), status(a3.length >= 2, a3.length === 1)),
-    mk("A4", snippets(a4), status(false, a4.length >= 1)),
-    mk("A5", snippets(a5), status(per1k(a5.length) > 3, a5.length >= 1)),
-    mk("A6", snippets(a6), status(false, per1k(a6.length) > 8)),
-    mk("A7", snippets(a7), status(false, a7.length >= 1)),
-    mk("A8", a8, status(false, a8.length >= 1)),
-    mk("A9", a9, status(false, a9.length >= 4)),
+    mk("A1", snippets(a1), status(a1.length >= 1)),
+    mk("A2", snippets(a2), status(a2.length >= 1)),
+    mk("A3", snippets(a3), status(a3.length >= 1)),
+    mk("A4", snippets(a4), status(a4.length >= 1)),
+    mk("A5", snippets(a5), status(a5.length >= 1)),
+    mk("A6", snippets(a6), status(per1k(a6.length) > 8)),
+    mk("A7", snippets(a7), status(a7.length >= 1)),
+    mk("A8", a8, status(a8.length >= 1)),
+    mk("A9", a9, status(a9.length >= 4)),
   ];
   return { words, checks };
+}
+
+// The profile's optional ai_tells.extra_banned_words / ai_tells.allow_words, validated as profile.py does (a profile
+// given as JSON reaches its callers unvalidated). Throws on a wrong type; {} when the profile has no ai_tells.
+export function aiTellsOptions(p) {
+  if (!p || typeof p !== "object" || !("ai_tells" in p)) return {};
+  const at = p.ai_tells;
+  if (!at || typeof at !== "object" || Array.isArray(at)) throw new Error("ai_tells: must be a mapping");
+  const list = (key) => {
+    if (!(key in at)) return [];
+    const v = at[key];
+    if (!Array.isArray(v) || !v.every((w) => typeof w === "string" && w.trim())) {
+      throw new Error(`ai_tells.${key}: must be a list of non-empty strings`);
+    }
+    return v;
+  };
+  return { extraBannedWords: list("extra_banned_words"), allowWords: list("allow_words") };
 }
 
 export function formatDetail(check) {

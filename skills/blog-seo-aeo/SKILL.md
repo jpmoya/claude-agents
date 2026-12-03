@@ -14,7 +14,7 @@ node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> -
 node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:3000 --live   # phase B: rendered + live links
 ```
 
-Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a usage or tooling error, such as running `npm ci` first. A `WARN` line (AI tells only) never fails the run; the summary line counts them, for example `ALL PASS (31 checks, 1 WARN, ...)`.
+Exit codes: 0 means all checks pass, 1 means at least one FAIL, and 2 means a usage or tooling error, such as running `npm ci` first. Every check, the AI tells included, is PASS or FAIL.
 
 ## Ground rule: no new facts
 
@@ -52,19 +52,21 @@ Each of these has a check ID in check.mjs.
 
 ### AI tells (`--ai-tells`)
 
-Wording patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" guide. The check runs only on the post being published (Phase A with `--ai-tells`), never as a sweep: published posts are not re-checked or failed retroactively. A post passes Phase A only with zero FAILs; a WARN does not fail it, but fix it when you can without adding a fact.
+Wording patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" guide. The check runs only on the post being published (Phase A with `--ai-tells`), never as a sweep: published posts are not re-checked or failed retroactively. Every A-check is strict: it FAILs at its trigger point below, and a post passes Phase A only with zero FAILs, A1 to A9 included.
+
+The writer-facing guide is `~/.claude/skills/ai-tells/SKILL.md`: what each tell is, how to rewrite it per brand without adding a fact, and a runner (`~/.claude/skills/ai-tells/check.mjs`) for a draft, a text file or a page URL. The rules themselves live only in `ai-tells.mjs` here. Dashes have no A-rule: for posts they are covered by C5 (at most one em or en dash in the file) and F10 (none in frontmatter).
 
 The checks read `title`, `description`, `shortAnswer`, every `faq` question and answer, and the body without code blocks, inline code, HTML/JSX tags and link URLs (link text is kept). Curly quotes count as straight ones. Rates are per 1000 of those words. Each line's detail is the hit count and up to 3 matched snippets.
 
 - A1: AI-favoured words (whole word, such as delve, robust, seamless, pivotal, journey, crucial, vital, enhance). FAIL on 1 or more hits.
 - A2: Stock phrases (such as "it's worth noting", "in today's", "when it comes to", "a wide range of", "more than just", "navigate the"). FAIL on 1 or more hits.
-- A3: Negative parallelism: "not just/merely/simply X", "not only X, but Y", "It's not X, it's Y", a sentence opening "At the end of the day,", "whether you're X or Y", "not because X, but Y". WARN on 1 hit, FAIL on 2 or more.
-- A4: Trailing commentary clauses (", highlighting...", ", ensuring...", ", making it...", ", allowing you..."). WARN on 1 or more.
-- A5: Sentences opening with "Additionally,", "Furthermore,", "Moreover,", "Ultimately,", "In addition,", "Overall,", "Notably,", "Importantly,", "Consequently," or "Indeed,". FAIL above 3 per 1000 words, otherwise WARN on 1 or more.
-- A6: Lists of three ("a, b and c"). WARN above 8 per 1000 words.
-- A7: Emoji. WARN on 1 or more.
-- A8: Title Case headings (3 or more words longer than 3 letters, all capitalised). WARN on 1 or more.
-- A9: `- **Label:** text` bullets. WARN on 4 or more.
+- A3: Negative parallelism: "not just/merely/simply X", "not only X, but Y", "It's not X, it's Y", a sentence opening "At the end of the day,", "whether you're X or Y", "not because X, but Y". FAIL on 1 or more hits.
+- A4: Trailing commentary clauses (", highlighting...", ", ensuring...", ", making it...", ", allowing you..."). FAIL on 1 or more.
+- A5: Sentences opening with "Additionally,", "Furthermore,", "Moreover,", "Ultimately,", "In addition,", "Overall,", "Notably,", "Importantly,", "Consequently," or "Indeed,". FAIL on 1 or more.
+- A6: Lists of three ("a, b and c"). FAIL above 8 per 1000 words.
+- A7: Emoji. FAIL on 1 or more.
+- A8: Title Case headings (3 or more words longer than 3 letters, all capitalised). FAIL on 1 or more.
+- A9: `- **Label:** text` bullets. FAIL on 4 or more.
 
 Two optional keys in the brand's `profile.yml` adjust A1 and A2 (each a list of non-empty strings; `profile.py` rejects anything else):
 
@@ -74,7 +76,7 @@ ai_tells:
   allow_words: [journey]              # removes a matching A1 word or A2 phrase, for a brand that legitimately uses it
 ```
 
-Fix a tell by rewriting the sentence in the brand's voice (rules.md and the tone file), never by adding a claim. If an A FAIL can only be fixed by adding a claim, leave it failing and report it.
+Fix a tell by rewriting the sentence in the brand's voice (rules.md and the tone file), never by adding a claim, then rerun. If an A FAIL can only be fixed by changing the meaning or adding a claim, leave it failing: the post is held (blog-publisher Step 1) and the rule ID and snippet are reported.
 
 ## Phase B: rendered output (publisher Step 3, after the hero and the build)
 
@@ -115,4 +117,4 @@ A post PR changes only `content/blog/<slug>.mdx` and its hero image. If an R che
 
 ## Report
 
-List the check IDs that failed and how each was fixed, any A WARN left and why, and quote the final `ALL PASS` line from both phases.
+List the check IDs that failed and how each was fixed, any A-check that held the post and why, and quote the final `ALL PASS` line from both phases.

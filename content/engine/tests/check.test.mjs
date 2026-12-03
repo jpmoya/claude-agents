@@ -126,25 +126,27 @@ test("ai-tells AC 5: without --ai-tells the output is byte-identical to the froz
   assert.doesNotMatch(r.stdout, / A1 /);
 });
 
-test("ai-tells AC 3/7: nine A lines after F10, one WARN, summary carries the WARN count, exit 0", () => {
+test("ai-tells AC 3/7, #895 AC 5: nine A lines after F10, the fixture's one A3 hit FAILs, exit 1", () => {
   const r = run([site(POST), SLUG, "--ai-tells"]);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
   const lines = r.stdout.trimEnd().split("\n");
   const f10 = lines.findIndex((l) => l.includes(" F10 "));
   assert.deepEqual(
     lines.slice(f10 + 1, f10 + 10).map((l) => l.split("  ")[1].split(" ")[0]),
     ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"],
   );
-  assert.match(line(r.stdout, "A3"), /^WARN  A3 negative parallelism \("not X, it's Y"\)  \[1: "not just a few inches/);
+  assert.match(line(r.stdout, "A3"), /^FAIL  A3 negative parallelism \("not X, it's Y"\)  \[1: "not just a few inches/);
   assert.equal(line(r.stdout, "A1"), "PASS  A1 no AI-favoured words  [0]");
-  assert.equal(lines.at(-1), "ALL PASS (31 checks, 1 WARN, static only: rerun with --base-url for rendered checks)");
+  assert.doesNotMatch(r.stdout, /^WARN/m);
+  assert.equal(lines.at(-1), "1 FAIL (31 checks, static only: rerun with --base-url for rendered checks)");
 });
 
 test("ai-tells AC 7: an A2 hit fails the run with exit 1", () => {
   const r = run([site(withBody("In summary, water less.")), SLUG, "--ai-tells"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(line(r.stdout, "A2"), /^FAIL  A2 no stock AI phrases  \[1: "In summary, water less"\]/);
-  assert.match(r.stdout.trimEnd().split("\n").at(-1), /^1 FAIL \(31 checks, /);
+  // #895: the fixture's own A3 hit FAILs too, so the A2 hit makes two
+  assert.match(r.stdout.trimEnd().split("\n").at(-1), /^2 FAIL \(31 checks, /);
 });
 
 test("ai-tells AC 4: ai_tells.allow_words from --profile-json removes an A1 word", () => {
