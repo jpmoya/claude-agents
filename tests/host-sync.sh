@@ -27,16 +27,18 @@ remote() { git -C "$T/r.git" show "main:memory/$1" 2>/dev/null; }
 exists() { [ -e "$1" ] && echo 1 || echo 0; }
 
 echo "-- missing local note is restored"
-cp "$M/only-mac.md" "$T/only-mac.orig"; rm "$M/only-mac.md" "$PIPE/memory-sync.last-ok"; run
+cp "$M/only-mac.md" "$T/only-mac.orig"; rm "$M/only-mac.md" "$PIPE/memory-sync.last-ok"
+touch -t 200001010000 "$PIPE/memory-sync.state.json"; touch -t 200101010000 "$T/ref"; run
 ok "$rc" 0 "deleted local note: exit 0"
 ok "$(has Traceback)" 0 "deleted local note: no traceback"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -3
 cmp -s "$T/only-mac.orig" "$M/only-mac.md"; ok $? 0 "deleted local note restored byte-identical"
+ok "$([ "$PIPE/memory-sync.state.json" -nt "$T/ref" ] && echo 1 || echo 0)" 1 "state file written"
 ok "$(state home/only-mac.md)" "$(hash "$T/only-mac.orig")" "state holds the store hash"
 ok "$(exists "$PIPE/memory-sync.last-ok")" 1 "last-ok written"
 rm "$M/only-mac.md"; echo "changed on vm" > "$(ls -d "$T"/vm/.claude/projects/*/memory)/only-mac.md"; s vm; run
 ok "$(cat "$M/only-mac.md" 2>/dev/null)" "changed on vm" "missing locally and changed in store: store copy taken"
-ok "$(python3 -c "import runpy;print(runpy.run_path('$R/bin/memory-sync.py')['secret_hit'](None))" 2>/dev/null)" False "secret_hit(None) is False"
+ok "$(HOME=$T/mac HOST_ID=mac python3 -c "import runpy;print(runpy.run_path('$R/bin/memory-sync.py')['secret_hit'](None))" 2>/dev/null)" False "secret_hit(None) is False"
 
 echo "-- missing in store, present locally is still pushed"
 git -C "$STORE" rm -q memory/home/only-mac.md; git -C "$STORE" commit -qm "drop note"; git -C "$STORE" push -q origin HEAD:main
