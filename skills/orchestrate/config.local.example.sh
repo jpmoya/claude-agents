@@ -59,6 +59,11 @@ DISPATCH_REPOS=(
 # STATUS_PAGE_DEPLOY_ENABLED=1
 # CLOUDFLARE_API_TOKEN=""    # secret; only if the host deploys with a token instead of `wrangler login`; never printed or logged
 
+# Pending PRs tab: the supervisor tick runs push-pending-prs.sh, which lists the open PRs of the scripts/ci-metrics.repos repos (one `gh pr list`
+# per repo, at most every 3 h) and POSTs them to the status page's /prs/push. Exactly ONE host sets this: one with STATUS_PUSH_URL/STATUS_PUSH_TOKEN
+# and a `gh` login. PENDING_PRS_PUSH_INTERVAL_SECS (10800) and PENDING_PRS_PUSH_RETRY_SECS (1800) tune the cadence.
+# PENDING_PRS_PUSH_ENABLED=1
+
 # GitHub webhook events (#773, docs/webhook-events.md): the supervisor reads pushed events instead of polling. Kill switch, default 0 (off:
 # polling exactly as before). Secrets are generated on the VM (`openssl rand -hex 32`, one per variable), never committed.
 # WEBHOOK_EVENTS_ENABLED=1

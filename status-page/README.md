@@ -386,6 +386,32 @@ fails its character set is dropped. `/status.json` echoes the sanitised list lik
 otherwise change the payload every few minutes and spend the KV write budget); they ride the next push, at
 most one keep-alive (10 minutes) later. A job appearing, vanishing or flipping `ok`/`failed` still pushes.
 
+## Pending PRs tab
+
+What is waiting for review: the open PRs of each repo in `scripts/ci-metrics.repos` (the committed cross-repo list
+`ci-metrics.sh` and the CI queue collector read), one section per repo. It replaces the planned open-PR Slack digest;
+nothing is posted to Slack.
+
+`skills/orchestrate/push-pending-prs.sh` runs from the supervisor tick on the one host with `PENDING_PRS_PUSH_ENABLED=1`
+(backgrounded, outside the tick lock, like `status-page-deploy.sh`). It throttles itself to one push per 3 h
+(`PENDING_PRS_PUSH_INTERVAL_SECS`, retry after a failure every 30 min) and makes one `gh pr list --json
+number,title,url,author,createdAt,isDraft,reviewDecision,statusCheckRollup` call per repo per push, at `GH_CLASS=optional`, so
+no per-PR follow-up call. The check rollup is reduced on the host to one enum (`passing` | `failing` | `pending` | `none`; a
+cancelled run is not a failure) and the review decision to `approved` | `changes_requested` | `review_required` | `none`; raw
+check names never leave the host. If any repo's read fails, nothing is posted (a partial snapshot would wipe that repo's PRs).
+`--dry-run` prints the snapshot without posting; `--now` skips the throttle.
+
+`POST /prs/push` (bearer `TOKEN_MAC`/`TOKEN_VM`, same rate limiter as the other push routes) validates the body with
+`validatePendingPrsSnapshot` (`src/validate.js`: 400 on a wrong shape or more than 30 repos, 413 over 256 KB; a bad repo or PR
+entry is dropped, at most 100 PRs per repo, each PR URL must be that PR in that repo) and replaces KV key `prs:pending:items`
+wholesale, never merged. About 8 writes a day against the KV free tier.
+
+`GET /prs` (Google session, `no-store`) shows the summary ("N open PRs across M repos", update time in CET), then each repo
+linked to its pulls page with its PR count and a table, oldest PR first: PR number and title linked to the PR (plus a draft
+badge), author, CI, review and age. A repo with nothing open says "No open PRs."; before the first push the page says so. A
+snapshot received 9 h or more ago (three missed runs) carries a stale badge. A render failure is captured (release,
+environment, route `/prs`) and answered with a 500.
+
 ## Publishing tab
 
 The content engine (`~/dev/benjis-content-engine`) turns a seed idea into a blog post and then into

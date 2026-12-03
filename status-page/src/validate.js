@@ -12,6 +12,11 @@
 // set (see sanitiseCronItem), not free text. `cron[].description` is the third free-text exception: collapsed
 // and capped at 140 code points like a title, and dropped when it carries markup, an email, a URL, a path,
 // an assignment or a long token (CRON_DESCRIPTION_UNSAFE). `cron[].source` is an enum.
+//
+// The Pending PRs snapshot (POST /prs/push, validatePendingPrsSnapshot below) is a separate payload with
+// the same rule. Its two free-text exceptions: `prs[].title` (collapsed and capped at 140 code points like a
+// run title, HTML-escaped at render) and `prs[].author` (a GitHub login held to PR_AUTHOR, else null).
+// `prs[].url` must be the PR's own github.com URL in that repo; the status fields are enums.
 
 import {
   STAGE_VOCAB,
@@ -831,4 +836,74 @@ export function validateBeatPayload(parsedBody) {
   if (ciQueue !== null) value.ci_queue = ciQueue;
 
   return { ok: true, value };
+}
+
+// ---- Pending PRs tab: the snapshot skills/orchestrate/push-pending-prs.sh POSTs to /prs/push ----------------
+// { generated_at, repos: [{ repo: "owner/name", prs: [{ number, title, url, author, created_at, ci_status,
+//   review_state, is_draft }] }] }. A bad top-level shape (or more than MAX_PR_REPOS repos) rejects the push;
+// a bad repo entry or PR is dropped; an unknown enum falls back to 'none'; unknown keys never survive.
+
+export const PR_CI_STATUSES = ['passing', 'failing', 'pending', 'none'];
+export const PR_REVIEW_STATES = ['approved', 'changes_requested', 'review_required', 'none'];
+const MAX_PR_REPOS = 30;
+const MAX_PRS_PER_REPO = 100;
+const MAX_PR_NUMBER = 999999999;
+// A GitHub login (1-39 chars, alphanumeric or single dashes, no leading dash), a GitHub App author
+// as gh prints it ("app/dependabot"), or a "[bot]" account.
+const PR_AUTHOR = /^(?:app\/)?[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+
+function sanitisePendingPr(raw, repoLower) {
+  if (!isPlainObject(raw)) return null;
+  if (!isIntInRange(raw.number, 1, MAX_PR_NUMBER)) return null;
+  if (!isPrUrl(raw.url)) return null;
+  const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(raw.url);
+  if (m[1].toLowerCase() !== repoLower || Number(m[2]) !== raw.number) return null;
+  return {
+    number: raw.number,
+    title: sanitiseTitle(raw.title),
+    url: raw.url,
+    author: typeof raw.author === 'string' && PR_AUTHOR.test(raw.author) ? raw.author : null,
+    created_at: isIsoTimestamp(raw.created_at) ? raw.created_at : null,
+    ci_status: PR_CI_STATUSES.includes(raw.ci_status) ? raw.ci_status : 'none',
+    review_state: PR_REVIEW_STATES.includes(raw.review_state) ? raw.review_state : 'none',
+    is_draft: raw.is_draft === true,
+  };
+}
+
+function sanitisePendingRepo(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.repo !== 'string' || !REPO_FULL.test(raw.repo)) return null;
+  if (!Array.isArray(raw.prs)) return null;
+  const repoLower = raw.repo.toLowerCase();
+  const seen = new Set();
+  const prs = [];
+  for (const item of raw.prs.slice(0, MAX_PRS_PER_REPO)) {
+    const pr = sanitisePendingPr(item, repoLower);
+    if (pr === null || seen.has(pr.number)) continue;
+    seen.add(pr.number);
+    prs.push(pr);
+  }
+  return { repo: raw.repo, prs };
+}
+
+/**
+ * @param {unknown} body - already-JSON-parsed request body
+ * @returns {{ ok: true, value: { generated_at: string, repos: object[] } } | { ok: false, reason: 'bad-shape'|'too-many-repos' }}
+ */
+export function validatePendingPrsSnapshot(body) {
+  if (!isPlainObject(body)) return { ok: false, reason: 'bad-shape' };
+  if (!isIsoTimestamp(body.generated_at)) return { ok: false, reason: 'bad-shape' };
+  if (!Array.isArray(body.repos)) return { ok: false, reason: 'bad-shape' };
+  if (body.repos.length > MAX_PR_REPOS) return { ok: false, reason: 'too-many-repos' };
+  const seen = new Set();
+  const repos = [];
+  for (const item of body.repos) {
+    const repo = sanitisePendingRepo(item);
+    if (repo === null) continue;
+    const key = repo.repo.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    repos.push(repo);
+  }
+  return { ok: true, value: { generated_at: body.generated_at, repos } };
 }

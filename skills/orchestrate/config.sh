@@ -158,6 +158,9 @@ CI_QUEUE_METRICS_ENABLED=${CI_QUEUE_METRICS_ENABLED:-1}
 # #778: status-page-deploy.sh (wrangler deploy of status-page/ from the supervisor tick) is off by default and enabled on exactly one host in its
 # config.local.sh. Same structural guarantee for the suites: run-tests.sh exports STATUS_PAGE_DEPLOY_TEST_DISABLE=1 and no host config can win.
 [ "${STATUS_PAGE_DEPLOY_TEST_DISABLE:-0}" != "1" ] || STATUS_PAGE_DEPLOY_ENABLED=0
+# Pending PRs tab: push-pending-prs.sh (live `gh pr list` calls + a POST to the status page) is off by default and enabled on exactly one
+# host. Same structural guarantee: run-tests.sh exports PENDING_PRS_PUSH_TEST_DISABLE=1 and no host config can win.
+[ "${PENDING_PRS_PUSH_TEST_DISABLE:-0}" != "1" ] || PENDING_PRS_PUSH_ENABLED=0
 
 # Direct-route repos (#632): the pipeline never runs them — launcher.sh refuses the launch (exit 2, no --force), the goal
 # machinery ignores their tickets, the supervisor's repo lists drop them (direct_route_drop below), and for run state left on
