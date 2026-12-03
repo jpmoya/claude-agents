@@ -208,6 +208,11 @@ fi
 # service container (postgres:15 declares VOLUME) leaves behind; named volumes of a live stack are kept.
 { docker container prune -f --filter until=24h && docker builder prune -af --filter until=24h && docker image prune -f \
   && docker volume prune -f; } >/dev/null 2>&1 || gha_fail hygiene/prune "docker prune failed"
+# Job networks are never cleaned up elsewhere: the runner's own pre-job cleanup only removes
+# networks carrying its own per-run label, so a network orphaned by a daemon restart (OOM kill
+# mid-job, exit 255) is left behind forever. They accumulate until no address pool is left
+# ("all predefined address pools have been fully subnetted") — #717, recurred 2026-12-03.
+docker network prune -f --filter until=1h >/dev/null 2>&1 || gha_fail hygiene/prune "docker network prune failed"
 EOF
 }
 metrics_text() { render <<'EOF'
