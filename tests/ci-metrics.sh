@@ -6,6 +6,10 @@
 #                                   $CI_METRICS_DATA_DIR/ci-jobs.jsonl, trim lines older than 90 d
 #   scripts/ci-metrics.sh rollup    read ci-jobs.jsonl, write $CI_METRICS_DATA_DIR/ci-daily.json
 #   scripts/ci-metrics.sh weekly    read ci-daily.json, POST one Slack message to $SLACK_WEBHOOK_URL
+#   scripts/ci-metrics.sh regress   read ci-jobs.jsonl; per job, compare last-24h median run_s against
+#                                   the preceding 7 d median; POST one Slack message naming every job
+#                                   whose recent median is > 1.5x baseline (min 3 samples per window);
+#                                   silent (no POST) when nothing regressed
 # Env: CI_METRICS_DATA_DIR, CI_METRICS_REPOS (config file: one owner/repo per line + SLOTS=<n>),
 #      CI_METRICS_NOW (epoch, fixed clock), CI_METRICS_RELEASE (commit SHA), CI_METRICS_ENVIRONMENT,
 #      GH_TOKEN, SLACK_WEBHOOK_URL, SENTRY_DSN (https://<key>@<host>/<project>).
@@ -270,6 +274,69 @@ chk "AC7 cross-repo token comes from a secret" "[ -f $W ] && grep -Eq 'GH_TOKEN:
 chk "AC7 weekly summary gated to Mondays" "[ -f $W ] && grep -n weekly $W | grep -q . && grep -Eq '%u|%a|%A|%w|getDay|MON|Mon' $W"
 chk "AC7 rollup step runs after collect step" "[ -f $W ] && c=\$(grep -n 'ci-metrics.sh collect' $W | head -1 | cut -d: -f1) && r=\$(grep -n 'ci-metrics.sh rollup' $W | head -1 | cut -d: -f1) && [ -n \"\$c\" ] && [ -n \"\$r\" ] && [ \"\$c\" -lt \"\$r\" ]"
 chk "AC7 data stored on orphan branch ci-metrics and pushed" "[ -f $W ] && grep -q -e '--orphan' $W && grep -q 'git push' $W && grep -q 'ci-metrics' $W"
+chk "AC7 regression check step runs scripts/ci-metrics.sh regress" "[ -f $W ] && grep -q 'ci-metrics.sh regress' $W"
+chk "AC7 regression check runs after rollup, not gated to Mondays" "[ -f $W ] && r=\$(grep -n 'ci-metrics.sh rollup' $W | head -1 | cut -d: -f1) && g=\$(grep -n 'ci-metrics.sh regress' $W | head -1 | cut -d: -f1) && [ -n \"\$r\" ] && [ -n \"\$g\" ] && [ \"\$r\" -lt \"\$g\" ] && ! sed -n \"\${g}p\" $W | grep -q 'date -u +%u'"
+
+# ---- regress: step-change detection ----------------------------------------
+regrow() { printf '{"ts":"%s","repo":"acme/app","workflow":"CI","job":"%s","runner_name":"gha-1","result":"success","queue_s":1,"run_s":%s,"job_id":%s}\n' "$1" "$2" "$3" "$4"; }
+rb=$(iso -$((3*86400)))   # inside the baseline window (8d..1d ago)
+rr=$(iso -3600)           # inside the recent (last 24h) window
+
+# 1. clear step-change, >=3 samples both windows -> Slack posted naming the job and both medians
+newenv
+{ regrow "$rb" build 100 1; regrow "$rb" build 120 2; regrow "$rb" build 140 3
+  regrow "$rr" build 380 4; regrow "$rr" build 400 5; regrow "$rr" build 420 6; } > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+msg=$(jq -r '.text' "$S/1.body" 2>/dev/null)
+chk "regress 1: exits 0" "[ $rc -eq 0 ]"
+chk "regress 1: one Slack POST to the webhook" "[ \$(ls $S | grep -c '\.url\$') -eq 1 ] && [ \"\$(cat $S/1.url)\" = '$HOOK' ]"
+chk "regress 1: message names build with baseline 120 and recent 400" "[[ \"\$msg\" == *build* && \"\$msg\" == *120* && \"\$msg\" == *400* ]]"
+
+# 2. normal variance (recent similar to baseline) -> no Slack post
+newenv
+{ regrow "$rb" build 100 1; regrow "$rb" build 120 2; regrow "$rb" build 140 3
+  regrow "$rr" build 110 4; regrow "$rr" build 115 5; regrow "$rr" build 118 6; } > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+chk "regress 2: normal variance, exits 0, no post" "[ $rc -eq 0 ] && [ ! -e $S/1.url ]"
+
+# 3. too few samples in one window -> not flagged even though the ratio looks large
+newenv
+{ regrow "$rb" build 100 1; regrow "$rb" build 120 2
+  regrow "$rr" build 380 3; regrow "$rr" build 400 4; regrow "$rr" build 420 5; } > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+chk "regress 3: only 2 baseline samples -> not flagged, exits 0, no post" "[ $rc -eq 0 ] && [ ! -e $S/1.url ]"
+
+# 4. multiple regressed jobs -> all named in the single Slack message, only one curl call
+newenv
+{ regrow "$rb" build 100 1; regrow "$rb" build 120 2; regrow "$rb" build 140 3
+  regrow "$rr" build 380 4; regrow "$rr" build 400 5; regrow "$rr" build 420 6
+  regrow "$rb" test 200 7; regrow "$rb" test 220 8; regrow "$rb" test 240 9
+  regrow "$rr" test 700 10; regrow "$rr" test 720 11; regrow "$rr" test 740 12
+  regrow "$rb" lint 50 13; regrow "$rb" lint 55 14; regrow "$rb" lint 60 15
+  regrow "$rr" lint 52 16; regrow "$rr" lint 54 17; regrow "$rr" lint 56 18; } > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+msg=$(jq -r '.text' "$S/1.body" 2>/dev/null)
+chk "regress 4: exits 0" "[ $rc -eq 0 ]"
+chk "regress 4: only one curl call to the webhook" "[ \$(ls $S | grep -c '\.url\$') -eq 1 ] && [ \"\$(cat $S/1.url)\" = '$HOOK' ]"
+chk "regress 4: build and test both named, lint (not regressed) is not" "[[ \"\$msg\" == *build* && \"\$msg\" == *test* && \"\$msg\" != *lint* ]]"
+
+# 5. missing/empty $JOBS -> fail() path (Sentry + Slack alert + exit 1), same as other subcommands
+newenv
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+chk "regress 5a: missing jsonl exits non-zero" "[ $rc -ne 0 ] && [ $rc -ne 99 ]"
+gb=$(evbody ci-metrics/regress)
+chk "regress 5a: Sentry event route/release/environment" "[ -n '$gb' ] && [ \"\$(jq -r '[.release,.environment]|join(\"|\")' '$gb')\" = 'abc123def456|ci-metrics-test' ]"
+chk "regress 5a: Slack alert sent to the webhook" "grep -qx '$HOOK' $S/*.url 2>/dev/null"
+newenv; : > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+chk "regress 5b: empty jsonl exits non-zero" "[ $rc -ne 0 ] && [ $rc -ne 99 ]"
+
+# boundary: recent exactly 1.5x baseline is NOT flagged (strict >)
+newenv
+{ regrow "$rb" build 100 1; regrow "$rb" build 100 2; regrow "$rb" build 100 3
+  regrow "$rr" build 150 4; regrow "$rr" build 150 5; regrow "$rr" build 150 6; } > "$(J)"
+bash "$SCRIPT" regress >"$TMP/out" 2>"$TMP/err"; rc=$?
+chk "regress boundary: recent exactly 1.5x baseline not flagged" "[ $rc -eq 0 ] && [ ! -e $S/1.url ]"
 
 # AC9: pre-existing tests stay green (run separately; not re-baselined here).
 [ $fails -eq 0 ]
