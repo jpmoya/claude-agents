@@ -1068,3 +1068,34 @@ sentry_cap_gate() {
   [ "$SENTRY_CAP_N" -lt "$SENTRY_CAP_MAX" ] || return 3
   return 0
 }
+
+# ---- leftover process trees (#897) ----------------------------------------------------------------------------------------
+# hooks/proc-reap.py ends the process trees agents leave behind (see its header). These wrappers add the observability:
+# proc_reap_alert <route> <fixed message> — a failure of the cleanup itself: Sentry (release = commit SHA, environment = host,
+# route) plus one Slack line on the existing SLACK_WEBHOOK_URL. Fixed phrases only: never a process environment or argv.
+proc_reap_py() { local f; f="${PROC_REAP_PY:-$_CLAIM_LIB_DIR/../../hooks/proc-reap.py}"; [ -f "$f" ] || f="$HOME/.claude/hooks/proc-reap.py"; printf '%s' "$f"; }
+proc_reap_slack() {  # <text>
+  [ -n "${SLACK_WEBHOOK_URL:-}" ] || return 0
+  curl -s --max-time 10 -X POST -H 'Content-Type: application/json' --data "$(jq -nc --arg t "$1" '{text:$t}')" \
+    "$SLACK_WEBHOOK_URL" >/dev/null 2>&1 </dev/null || true
+}
+proc_reap_alert() {
+  local rel env; rel=$(git -C "$_CLAIM_LIB_DIR" rev-parse HEAD 2>/dev/null || echo unknown); env=$(pipeline_host)
+  sentry_report "proc-reap: $2" "$1" "$rel" "$env"
+  proc_reap_slack "proc-reap failed on $env ($1, release ${rel:0:7}): $2"
+  return 0
+}
+# orphan_sweep — the supervisor tick's backstop (proc-reap.py --sweep). One Slack line when it ended something (count and oldest
+# age), an alert when the sweep itself failed. Never fails the caller.
+orphan_sweep() {
+  local py out rc n oldest
+  py=$(proc_reap_py); [ -f "$py" ] || return 0
+  out=$(_ad_bounded 90 python3 "$py" --sweep --min-age "${ORPHAN_REAP_MIN_AGE:-900}" --pid-dir "$PIPE" \
+          --log "$LOGDIR/proc-reap.log" --report "$LOGDIR/orphans-left.txt"); rc=$?   # 124: ran past the 90 s wall bound
+  if [ "$rc" -ne 0 ]; then proc_reap_alert supervisor/orphan-sweep "orphan sweep failed (exit $rc)"; return 0; fi
+  n=$(printf '%s\n' "$out" | grep -c '^END ')
+  [ "$n" -gt 0 ] || return 0
+  oldest=$(printf '%s\n' "$out" | sed -n 's/^END pid=[0-9]* age=\([0-9]*\)s.*/\1/p' | sort -n | tail -1)
+  proc_reap_slack "orphan sweep on $(pipeline_host): ended $n leftover process tree(s), oldest ${oldest:-0}s"
+  return 0
+}

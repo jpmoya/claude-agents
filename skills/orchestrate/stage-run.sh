@@ -113,15 +113,36 @@ if [ -n "$TMPD" ] && mkfifo "$TMPD/o" "$TMPD/e" 2>/dev/null; then
 fi
 
 WSIG=0; CPID=""
+# #897: a stage waits at most STAGE_BG_WAIT_CEILING_MS (default 30 min) for its own background tasks after its last turn.
+# The orchestrator is launched with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 (wait forever, it polls stages in the background)
+# and every stage inherited that, so a finished stage with one hung background test run never exited (VM, 2026-12-03).
+BG_CEIL=${STAGE_BG_WAIT_CEILING_MS:-1800000}
+case "$BG_CEIL" in ''|*[!0-9]*) BG_CEIL=1800000 ;; esac
 trap 'WSIG=1; [ -n "$CPID" ] && kill -TERM "$CPID" 2>/dev/null' TERM INT HUP
 if [ -n "$F1" ]; then
-  claude --session-id "$SID" "$@" <&0 > "$F1" 2> "$F2" & CPID=$!
+  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$BG_CEIL claude --session-id "$SID" "$@" <&0 > "$F1" 2> "$F2" & CPID=$!
 else
-  claude --session-id "$SID" "$@" <&0 & CPID=$!
+  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$BG_CEIL claude --session-id "$SID" "$@" <&0 & CPID=$!
 fi
 wait "$CPID"; RC=$?
 while kill -0 "$CPID" 2>/dev/null; do wait "$CPID"; RC=$?; done
 trap - TERM INT HUP
+
+# #897: the stage is over, so whatever it started dies with it. Every process the stage's claude started (tool shells and what
+# they left under PID 1 after a timeout, background test runs, dev servers, MCP servers) carries CLAUDE_CODE_SESSION_ID=$SID,
+# the uuid this wrapper gave the stage; proc-reap.py ends those trees (TERM, then KILL after 3 s). Done before the tee drain
+# below, since an orphan holding the stage's stdout is what keeps a tee open. Bounded (60 s inside, 90 s wall); a failure or
+# timeout alerts (Sentry + Slack) and never changes the stage's exit code or its stage_end row.
+REAP_PY=$(proc_reap_py 2>/dev/null); [ -n "$REAP_PY" ] || REAP_PY="$HERE/../../hooks/proc-reap.py"
+if [ -n "$SID" ] && [ "${STAGE_REAP_ENABLED:-1}" = 1 ] && [ -f "$REAP_PY" ]; then
+  if type _ad_bounded >/dev/null 2>&1; then   # hard wall bound: a hung ps/sysctl must never hold the stage's exit
+    _ad_bounded 90 python3 "$REAP_PY" --session "$SID" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" >/dev/null 2>&1
+  else
+    python3 "$REAP_PY" --session "$SID" --pid-dir "$PIPE" --log "$LOGDIR/proc-reap.log" </dev/null >/dev/null 2>&1
+  fi
+  REAP_RC=$?
+  [ "$REAP_RC" -eq 0 ] || { proc_reap_alert stage-run/cleanup "stage cleanup failed (exit $REAP_RC)" 2>/dev/null || true; }
+fi
 
 # let the tee copies drain (bounded: a lingering grandchild must not hang us)
 if [ -n "$TP1" ]; then

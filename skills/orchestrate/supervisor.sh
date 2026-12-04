@@ -137,6 +137,14 @@ report_status_async "tick"
 # repo per push) and never fails the tick.
 [ "${PENDING_PRS_PUSH_ENABLED:-0}" = 1 ] && ( "$HERE/push-pending-prs.sh" >/dev/null 2>&1 & ) 9>&-
 
+# Orphan backstop (#897): end the trees a pipeline stage left under PID 1 (or the user's systemd) that stage-run.sh's own
+# end-of-stage cleanup cannot reach (a stage killed with SIGKILL, runs not started through stage-run.sh, an orphan of a still-running
+# stage): any such tree once its session is over, a test/build runner tree once ORPHAN_REAP_MIN_AGE old or its worktree deleted.
+# Only trees with PIPELINE_AGENT in their env and no claude process in them (rules in hooks/proc-reap.py); the rest is listed in
+# $LOGDIR/orphans-left.txt. orphan_sweep (pipeline-lib.sh) posts one Slack line when it ended something and alerts when it failed.
+# Same shape as above: backgrounded, outside the lock, 9>&-, never fails the tick.
+[ "${ORPHAN_REAP_ENABLED:-1}" = 1 ] && ( orphan_sweep & ) 9>&-
+
 # Scheduled app workflows (#769) are not fired from the tick (#783): they have their own 1-minute cron job (installed by install.sh),
 # because a tick takes 6-60 minutes and the release router must fire every 5.
 

@@ -2,20 +2,30 @@
 # Limits concurrent Claude Code background shells.
 # Per-session cap (5) prevents any single session from hogging resources.
 # Global cap (20) prevents runaway accumulation across concurrent orchestrators.
-# Kills any shell that has been running longer than 10 minutes.
+# One test run at a time per pipeline session (#897): see the guard at the end.
+#
+# #897: this hook no longer kills anything by age. It used to SIGTERM every process matching "claude.*bash" older than 600 s
+# (Linux only, every session on the host, unless the command contained "grep"). That ended only the tool shell: the
+# `npm test | tail` pipeline under it has its own process group and lived on under PID 1, and repeated runs piled up full
+# vitest suites (VM, 2026-12-03: ~25 trees, load ~99, CI `npm ci` OOM-killed). Leftover trees are now ended by proc-reap.py:
+# at stage end (stage-run.sh), by the supervisor's sweep, and by the guard below.
 
 MAX_PER_SESSION=5
 MAX_GLOBAL=20
-MAX_AGE_SECONDS=600
+HOOK_INPUT=""; [ -t 0 ] || HOOK_INPUT=$(cat 2>/dev/null)
 
-# Kill stale shells (older than MAX_AGE_SECONDS)
-while IFS= read -r line; do
-  pid=$(echo "$line" | awk '{print $1}')
-  elapsed=$(echo "$line" | awk '{print $2}')
-  if [ "$elapsed" -gt "$MAX_AGE_SECONDS" ] 2>/dev/null; then
-    kill "$pid" 2>/dev/null
+# Test-run guard (#897), pipeline sessions only (PIPELINE_AGENT is set in every stage's env; interactive sessions never have it):
+# before a command that starts a test runner, proc-reap.py ends this session's earlier test run whose tool call is gone (an
+# orphan nobody can read) and refuses (its exit 10, this hook's exit 2) while an earlier run is still attached to the session. The cheap text match keeps
+# python off every other Bash call. Any failure in the guard lets the command through.
+if [ -n "${PIPELINE_AGENT:-}" ] && [ "${TEST_RUN_GUARD_ENABLED:-1}" = 1 ] && \
+   printf '%s' "$HOOK_INPUT" | grep -Eq 'test|vitest|jest|playwright|pytest'; then
+  REAP_PY="${PROC_REAP_PY:-$(cd "$(dirname "$0")" && pwd)/proc-reap.py}"
+  if [ -f "$REAP_PY" ]; then
+    printf '%s' "$HOOK_INPUT" | python3 "$REAP_PY" --guard --log "${PROC_REAP_LOG:-$HOME/logs/pipeline/proc-reap.log}" >/dev/null
+    [ $? -eq 10 ] && exit 2   # 10 = "blocked" only; any other code (a crash, an argparse usage error = 2) lets the command through
   fi
-done < <(ps -eo pid,etimes,command 2>/dev/null | grep -E "claude.*bash|claude.*Bash" | grep -v grep | grep -v "limit-shells" | awk '{print $1, $2}')
+fi
 
 # What counts as a shell (#803, #729): only a real tool shell, i.e. "<shell> -c source …/.claude/shell-snapshots/snapshot-…",
 # whose parent is a claude CLI. Not counted: the app's --resume processes, scripts started from a scratchpad, forked subshells of a

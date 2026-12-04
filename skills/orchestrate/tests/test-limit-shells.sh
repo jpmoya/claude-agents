@@ -52,7 +52,7 @@ ls_noise() {  # everything the old grep counted that is NOT a tool shell of CLI 
 ls_run() {  # ls_run [env assignments...] — runs the hook; sets LS_RC, LS_ERR. Hook's parent = a launcher bash (@HOOKPARENT@).
   local rc=0
   LS_ERR=$(env -i PATH="$LS_DIR/bin:$PATH" LS_DIR="$LS_DIR" CLAUDE_CODE_SESSION_ID="$SID_LS" LIMIT_SHELLS_LOG="$LS_DIR/log" "$@" \
-    bash -c 'printf "%s" "$$" > "$LS_DIR/hookparent"; bash "$0"; echo $? > "$LS_DIR/rc"' "$HOOK_LS" 2>&1 >/dev/null)
+    bash -c 'printf "%s" "$$" > "$LS_DIR/hookparent"; bash "$0"; echo $? > "$LS_DIR/rc"' "$HOOK_LS" 2>&1 >/dev/null </dev/null)
   LS_RC=$(cat "$LS_DIR/rc")
 }
 
