@@ -36,7 +36,9 @@ for repo in "${REPOS[@]}"; do
     created=$(jq -r '.createdAt' <<<"$pr")
     draft=$(jq -r '.isDraft' <<<"$pr")
     review=$(jq -r '.reviewDecision | if . == null or . == "" then "PENDING" else . end' <<<"$pr")
-    rollup=$(jq -r '[.statusCheckRollup[]?.conclusion // .statusCheckRollup[]?.state] | if length == 0 then "NONE" elif any(. == "FAILURE" or . == "failure" or . == "ERROR") then "RED" elif any(. == "PENDING" or . == "pending" or . == "IN_PROGRESS" or . == "in_progress" or . == "QUEUED") then "PENDING" else "GREEN" end' <<<"$pr")
+    # CheckRun: conclusion set only once status=="COMPLETED" (else status carries IN_PROGRESS/QUEUED).
+    # StatusContext (legacy commit statuses): state carries SUCCESS/PENDING/ERROR/FAILURE, no conclusion/status.
+    rollup=$(jq -r '[.statusCheckRollup[]? | (.conclusion // .status // .state)] | if length == 0 then "NONE" elif any(. == "FAILURE" or . == "ERROR" or . == "TIMED_OUT" or . == "CANCELLED") then "RED" elif any(. == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED" or . == null) then "PENDING" else "GREEN" end' <<<"$pr")
 
     days=$(age_days "$created")
     draft_tag=""

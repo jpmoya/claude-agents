@@ -27,9 +27,9 @@ cat > "$TMPDIR_FAKE/gh" <<'EOF'
 cat <<'JSON'
 [
   {"number":1,"title":"no checks yet","createdAt":"2026-01-01T00:00:00Z","isDraft":false,"reviewDecision":"","statusCheckRollup":[]},
-  {"number":2,"title":"all green","createdAt":"2026-01-01T00:00:00Z","isDraft":false,"reviewDecision":"APPROVED","statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"SUCCESS"}]},
-  {"number":3,"title":"one red","createdAt":"2026-01-01T00:00:00Z","isDraft":true,"reviewDecision":null,"statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"FAILURE"}]},
-  {"number":4,"title":"still running","createdAt":"2026-01-01T00:00:00Z","isDraft":false,"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"state":"IN_PROGRESS"}]}
+  {"number":2,"title":"all green","createdAt":"2026-01-01T00:00:00Z","isDraft":false,"reviewDecision":"APPROVED","statusCheckRollup":[{"conclusion":"SUCCESS","status":"COMPLETED","state":null},{"conclusion":"SKIPPED","status":"COMPLETED","state":null}]},
+  {"number":3,"title":"one red","createdAt":"2026-01-01T00:00:00Z","isDraft":true,"reviewDecision":null,"statusCheckRollup":[{"conclusion":"SUCCESS","status":"COMPLETED","state":null},{"conclusion":"FAILURE","status":"COMPLETED","state":null}]},
+  {"number":4,"title":"still running","createdAt":"2026-01-01T00:00:00Z","isDraft":false,"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"conclusion":null,"status":"IN_PROGRESS","state":null}]}
 ]
 JSON
 EOF
