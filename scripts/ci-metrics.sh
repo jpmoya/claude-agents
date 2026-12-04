@@ -4,6 +4,10 @@
 #            (dedupe by job_id) to $CI_METRICS_DATA_DIR/ci-jobs.jsonl, trim lines older than 90 days
 #   rollup   write $CI_METRICS_DATA_DIR/ci-daily.json from the last 24 h of ci-jobs.jsonl
 #   weekly   post one Slack message (<= 15 lines) summarising ci-daily.json to $SLACK_WEBHOOK_URL
+#   regress  read ci-jobs.jsonl; per job, compare the last 24 h median run_s against the preceding
+#            7 d median; post one Slack message naming every job whose recent median jumped (> 1.5x
+#            baseline) with enough samples in both windows; silent (exit 0, no post) when nothing
+#            regressed, unlike weekly which always posts
 # Env: CI_METRICS_DATA_DIR, CI_METRICS_REPOS, CI_METRICS_NOW (epoch, tests), CI_METRICS_RELEASE (commit SHA),
 #      CI_METRICS_ENVIRONMENT, GH_TOKEN, SLACK_WEBHOOK_URL, SENTRY_DSN.
 # Any failure: message on stderr (secrets redacted), Sentry event (route ci-metrics/<step>), Slack alert, exit 1.
@@ -136,9 +140,28 @@ weekly() {
   slack_post "$msg" || fail "Slack post failed"
 }
 
+regress() {
+  [ -s "$JOBS" ] || fail "no job data in $JOBS"
+  local msg
+  # Minimum 3 samples per window: below that a single slow run can swing a median on its own,
+  # so a 2-vs-2 (or fewer) comparison is too noisy to page anyone over.
+  msg=$(jq -rs --argjson now "$NOW" '
+    def med: sort as $a | length as $n | if $n==0 then null elif $n%2==1 then $a[($n-1)/2] else (($a[$n/2-1]+$a[$n/2])/2) end;
+    (map(select((.ts|fromdateiso8601) >= ($now-86400)))|group_by(.job)|map({key:.[0].job, value:(map(.run_s)|med), n:length})) as $recent
+    | (map(select((.ts|fromdateiso8601) >= ($now-8*86400) and (.ts|fromdateiso8601) < ($now-86400)))|group_by(.job)|map({key:.[0].job, value:(map(.run_s)|med), n:length})) as $baseline
+    | [ $recent[] as $r | ($baseline[]|select(.key==$r.key)) as $b
+        | select($r.n>=3 and $b.n>=3 and $r.value > ($b.value*1.5))
+        | "\($r.key): baseline \($b.value)s, recent \($r.value)s" ] as $lines
+    | if ($lines|length)==0 then "" else (["CI runtime regression"]+$lines|join("\n")) end' \
+    "$JOBS" 2>"$WORK/jq.err") || fail "regress failed: $(cat "$WORK/jq.err")"
+  [ -n "$msg" ] || return 0
+  slack_post "$msg" || fail "Slack post failed"
+}
+
 case $STEP in
   collect) collect ;;
   rollup) rollup ;;
   weekly) weekly ;;
-  *) echo "usage: ci-metrics.sh collect|rollup|weekly" >&2; exit 2 ;;
+  regress) regress ;;
+  *) echo "usage: ci-metrics.sh collect|rollup|weekly|regress" >&2; exit 2 ;;
 esac
