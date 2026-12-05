@@ -1,4 +1,4 @@
-// AI-tells rules A1-A9 for check.mjs --ai-tells (#892) and the writer's skills/ai-tells/check.mjs (#895): wording
+// AI-tells rules A1-A10 for check.mjs --ai-tells (#892) and the writer's skills/ai-tells/check.mjs (#895): wording
 // patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" field guide. The one place the rules,
 // word lists, phrases and thresholds live. Pure and deterministic: no I/O and no dependencies.
 //   prepare(fm, body)  -> { text, headings, rawBody }: the scanned text (title, description, shortAnswer, every faq
@@ -40,6 +40,7 @@ const A5 = /(?:^|[.!?]\s+)(?:Additionally|Furthermore|Moreover|Ultimately|In add
 const A6 = /\b[A-Za-z][\w'-]*,\s+[A-Za-z][\w'-]*,?\s+and\s+[A-Za-z][\w'-]*\b/g;
 const A7 = /\p{Extended_Pictographic}/gu;
 const A9 = /^\s*[-*]\s+\*\*[^*]{1,40}:\*\*/gm;
+const A10 = /[—–]/g; // em and en dash; the threshold is check.mjs C5's: at most one
 const WORDS = /[A-Za-z][\w'-]*/g;
 
 const LABELS = {
@@ -52,6 +53,7 @@ const LABELS = {
   A7: "A7 no emoji",
   A8: "A8 no Title Case headings",
   A9: 'A9 "**Label:** text" bullet runs',
+  A10: "A10 at most one em/en dash",
 };
 
 const normalise = (s) => String(s ?? "").replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
@@ -112,6 +114,7 @@ export function analyse({ text = "", headings = [], rawBody = "" } = {}, { extra
     return ws.length >= 3 && ws.every((w) => /^[A-Z]/.test(w));
   });
   const a9 = [...normalise(rawBody).matchAll(A9)].map((m) => m[0].trim());
+  const a10 = found(A10);
 
   // strict (#895): two statuses only, each rule FAILs at its lowest trigger point
   const status = (fail) => (fail ? "FAIL" : "PASS");
@@ -126,6 +129,7 @@ export function analyse({ text = "", headings = [], rawBody = "" } = {}, { extra
     mk("A7", snippets(a7), status(a7.length >= 1)),
     mk("A8", a8, status(a8.length >= 1)),
     mk("A9", a9, status(a9.length >= 4)),
+    mk("A10", snippets(a10), status(a10.length >= 2)),
   ];
   return { words, checks };
 }

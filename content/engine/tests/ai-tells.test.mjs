@@ -1,5 +1,6 @@
-// #892: the A1-A9 AI-tells rules in skills/blog-seo-aeo/ai-tells.mjs (pure module, no site, no gray-matter).
+// #892: the A1-A10 AI-tells rules in skills/blog-seo-aeo/ai-tells.mjs (pure module, no site, no gray-matter).
 // #895: every rule is strict (PASS or FAIL, no WARN tier); the writer skill skills/ai-tells/ reuses the module.
+// #904: A10, at most one em or en dash in the scanned text.
 // Run: node --test content/engine/tests/ai-tells.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,7 +39,7 @@ const status = (body, id, opts) => get(run(body, opts), id).status;
 const filler = (n) =>
   Array.from({ length: n }, (_, i) => ((i + 1) % 10 === 0 || i === n - 1 ? "fern." : "fern")).join(" ");
 
-test("module: nine checks A1..A9 in order, exact labels, every status PASS on clean text", () => {
+test("module: ten checks A1..A10 in order, exact labels, every status PASS on clean text", () => {
   const r = run(filler(50));
   assert.equal(r.words, 50);
   assert.deepEqual(
@@ -53,9 +54,10 @@ test("module: nine checks A1..A9 in order, exact labels, every status PASS on cl
       "A7 no emoji",
       "A8 no Title Case headings",
       'A9 "**Label:** text" bullet runs',
+      "A10 at most one em/en dash",
     ],
   );
-  assert.deepEqual(r.checks.map((c) => c.id), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"]);
+  assert.deepEqual(r.checks.map((c) => c.id), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10"]);
   for (const c of r.checks) {
     assert.equal(c.status, "PASS", c.id);
     assert.equal(c.count, 0, c.id);
@@ -276,6 +278,45 @@ test("A9 look-alike: 3 such bullets PASS", () => {
   assert.equal(status(body, "A9"), "PASS");
 });
 
+// --- A10 (#904) -----------------------------------------------------------------------------------
+test("A10: no dash is PASS", () => {
+  assert.equal(hits("Water weekly.", "A10"), 0);
+  assert.equal(status("Water weekly.", "A10"), "PASS");
+});
+test("A10: one em dash or one en dash is PASS", () => {
+  for (const body of ["Water weekly — less in winter.", "Water 5–7 days apart."]) {
+    assert.equal(hits(body, "A10"), 1, body);
+    assert.equal(status(body, "A10"), "PASS", body);
+  }
+});
+test("A10: two dashes FAIL, em and en counted together", () => {
+  const r = run("Water weekly — less in winter. Wait 5–7 days.");
+  assert.equal(get(r, "A10").count, 2);
+  assert.equal(get(r, "A10").status, "FAIL");
+  assert.equal(formatDetail(get(r, "A10")), '2: "— less in winter" | "–7 days"');
+});
+test("A10: two dashes in one sentence are both counted", () => {
+  assert.equal(hits("The fern — the big one — is dry.", "A10"), 2);
+  assert.equal(status("The fern — the big one — is dry.", "A10"), "FAIL");
+});
+test("A10 look-alike: hyphens, double hyphens and a minus sign are not dashes", () => {
+  assert.equal(hits("A well-drained pot -- or two - at −5 degrees.\n\n---\n\nText.", "A10"), 0);
+});
+test("A10: frontmatter fields and the body count together", () => {
+  const r = analyse(prepare({ title: "Ferns — a guide" }, "Water weekly — less in winter."));
+  assert.equal(get(r, "A10").count, 2);
+  assert.equal(get(r, "A10").status, "FAIL");
+});
+test("A10: dashes in fenced code, inline code, link URLs and unscanned frontmatter keys are not counted", () => {
+  const body = ["```\na — b — c\n```", "Run `a — b — c` now.", "See [care](/a—b—c)."].join("\n\n");
+  const r = analyse(prepare({ category: "Care — and — tips" }, body));
+  assert.equal(get(r, "A10").count, 0);
+  assert.equal(get(r, "A10").status, "PASS");
+});
+test("A10: ai_tells overrides do not change the dash count", () => {
+  assert.equal(status("One — two — three.", "A10", { allowWords: ["—", "–"] }), "FAIL");
+});
+
 // --- scanned text and detail ------------------------------------------------------------------------
 test("prepare: reads title, description, shortAnswer and every faq question/answer, not other keys", () => {
   const fm = {
@@ -377,10 +418,10 @@ test("#895 AC 8: check.mjs no longer defines aiTellsOptions", () => {
 });
 
 // --- #895 AC 12/13: the writer skill skills/ai-tells/ ------------------------------------------------------------
-test("#895 AC 12: skills/ai-tells/SKILL.md has a ### A1 .. ### A9 heading each, and its frontmatter name", () => {
+test("#895 AC 12: skills/ai-tells/SKILL.md has a ### A1 .. ### A10 heading each, and its frontmatter name", () => {
   const md = fs.readFileSync(WRITER_SKILL, "utf8");
   assert.match(md, /^---\nname: ai-tells\ndescription: \S/);
-  for (let i = 1; i <= 9; i++) assert.match(md, new RegExp(`^### A${i}\\b`, "m"), `### A${i}`);
+  for (let i = 1; i <= 10; i++) assert.match(md, new RegExp(`^### A${i}\\b`, "m"), `### A${i}`);
 });
 test("#895 AC 13: the runner imports the one rule module and copies no A1 word or A2 phrase", () => {
   assert.ok(A1_WORDS.length > 50 && A2_PHRASES.length > 20);

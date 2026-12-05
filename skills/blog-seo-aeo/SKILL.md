@@ -1,6 +1,6 @@
 ---
 name: blog-seo-aeo
-description: SEO, AEO and GEO pass for one blog post of one brand profile (the profile's site repo, <posts_dir>/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Also checks the wording for common AI-writing tells (A1 to A9, `--ai-tells`). Never adds a fact that is not in the post or its sources.
+description: SEO, AEO and GEO pass for one blog post of one brand profile (the profile's site repo, <posts_dir>/<slug>.mdx). Runs every optimisation as a checkable condition, covering copy, frontmatter that feeds the JSON-LD (Article, BreadcrumbList, FAQPage), canonical, Open Graph and Twitter tags, alt text, robots.txt AI-crawler rules, llms.txt and sitemap lastmod, with check.mjs proving each one. Used by blog-publisher in Step 1 (copy and frontmatter) and Step 3 (rendered output). Also checks the wording for common AI-writing tells (A1 to A10, `--ai-tells`). Never adds a fact that is not in the post or its sources.
 ---
 
 # Blog SEO / AEO / GEO pass
@@ -52,9 +52,9 @@ Each of these has a check ID in check.mjs.
 
 ### AI tells (`--ai-tells`)
 
-Wording patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" guide. The check runs only on the post being published (Phase A with `--ai-tells`), never as a sweep: published posts are not re-checked or failed retroactively. Every A-check is strict: it FAILs at its trigger point below, and a post passes Phase A only with zero FAILs, A1 to A9 included.
+Wording patterns typical of AI-written prose, after Wikipedia's "Signs of AI writing" guide. The check runs only on the post being published (Phase A with `--ai-tells`), never as a sweep: published posts are not re-checked or failed retroactively. Every A-check is strict: it FAILs at its trigger point below, and a post passes Phase A only with zero FAILs, A1 to A10 included.
 
-The writer-facing guide is `~/.claude/skills/ai-tells/SKILL.md`: what each tell is, how to rewrite it per brand without adding a fact, and a runner (`~/.claude/skills/ai-tells/check.mjs`) for a draft, a text file or a page URL. The rules themselves live only in `ai-tells.mjs` here. Dashes have no A-rule: for posts they are covered by C5 (at most one em or en dash in the file) and F10 (none in frontmatter).
+The writer-facing guide is `~/.claude/skills/ai-tells/SKILL.md`: what each tell is, how to rewrite it per brand without adding a fact, and a runner (`~/.claude/skills/ai-tells/check.mjs`) for a draft, a text file or a page URL. The rules themselves live only in `ai-tells.mjs` here. For dashes, A10 applies the C5 threshold to the scanned text; C5 (the whole file) and F10 (none in frontmatter) still apply to posts.
 
 The checks read `title`, `description`, `shortAnswer`, every `faq` question and answer, and the body without code blocks, inline code, HTML/JSX tags and link URLs (link text is kept). Curly quotes count as straight ones. Rates are per 1000 of those words. Each line's detail is the hit count and up to 3 matched snippets.
 
@@ -67,6 +67,7 @@ The checks read `title`, `description`, `shortAnswer`, every `faq` question and 
 - A7: Emoji. FAIL on 1 or more.
 - A8: Title Case headings (3 or more words longer than 3 letters, all capitalised). FAIL on 1 or more.
 - A9: `- **Label:** text` bullets. FAIL on 4 or more.
+- A10: Em and en dashes, counted together. FAIL on 2 or more.
 
 Two optional keys in the brand's `profile.yml` adjust A1 and A2 (each a list of non-empty strings; `profile.py` rejects anything else):
 

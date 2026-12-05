@@ -22,13 +22,13 @@ You turn a blog-writer draft into a live blog post and its scheduled social post
 
 ## Step 1: SEO, AEO and GEO pass
 
-Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy, frontmatter and AI tells) on the draft: `node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --ai-tells`. Fix the post until every check PASSes, A1 to A9 included, except the hero checks F4 (`featuredImage` file exists) and F5, F6 (`featuredImageAlt`), which pass only after Step 2 has chosen and saved the hero; rerun Phase A, again with `--ai-tells`, then. The skill lists every check. In short:
+Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy, frontmatter and AI tells) on the draft: `node ~/.claude/skills/blog-seo-aeo/check.mjs <site-dir> <slug> --brand <brand> --ai-tells`. Fix the post until every check PASSes, A1 to A10 included, except the hero checks F4 (`featuredImage` file exists) and F5, F6 (`featuredImageAlt`), which pass only after Step 2 has chosen and saved the hero; rerun Phase A, again with `--ai-tells`, then. The skill lists every check. In short:
 - Title holds the primary keyword. Description is 150 to 160 characters.
 - Every `##` is a question whose first sentence answers it. The post has at most one em dash.
 - The post carries `dateModified`, `shortAnswer` and a 2 to 3 item `faq`, all restated from the body.
 - Internal links point at real pages, not guessed URLs. The closing line is one CTA in the profile's `cta.label` style linking to `serviceLink` (or `cta.path`), with no speed, price, ROI or certification claim.
 - No new facts: if a check can only pass by adding a claim, leave it failing and report it. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
-- AI tells (A1 to A9): every A-check must PASS before Step 2. Fix each tell by rewording it in the brand's voice (rules.md and the profile's `tone_file`), then rerun; never add a fact. `~/.claude/skills/ai-tells/SKILL.md` shows how to rewrite each tell. If a tell cannot be removed without changing the meaning or adding a fact, HOLD the post: do not publish it, do not post to social, and report the rule ID and snippet to JP.
+- AI tells (A1 to A10): every A-check must PASS before Step 2. Fix each tell by rewording it in the brand's voice (rules.md and the profile's `tone_file`), then rerun; never add a fact. `~/.claude/skills/ai-tells/SKILL.md` shows how to rewrite each tell. If a tell cannot be removed without changing the meaning or adding a fact, HOLD the post: do not publish it, do not post to social, and report the rule ID and snippet to JP.
 
 ## Step 2: Hero image
 

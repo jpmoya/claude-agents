@@ -1,4 +1,4 @@
-// #895: the writer's AI-tells runner, skills/ai-tells/check.mjs (A1-A9 from blog-seo-aeo/ai-tells.mjs on a draft
+// #895: the writer's AI-tells runner, skills/ai-tells/check.mjs (A1-A10 from blog-seo-aeo/ai-tells.mjs on a draft
 // .mdx/.md, a plain text file or a page URL). No network: URLs are served by a node:http server on 127.0.0.1.
 // Run: CHECK_NODE_MODULES=<node_modules with gray-matter> node --test content/engine/tests/ai-tells-runner.test.mjs
 //      (gray-matter is only for the parity test, which runs blog-seo-aeo/check.mjs)
@@ -39,7 +39,7 @@ const runAsync = (args, env = {}) =>
   });
 const line = (out, id) => out.split("\n").find((l) => l.includes(`  ${id} `)) || "";
 const last = (out) => out.trimEnd().split("\n").at(-1);
-const aLines = (out) => out.split("\n").filter((l) => /^(PASS|FAIL|WARN)  A\d /.test(l));
+const aLines = (out) => out.split("\n").filter((l) => /^(PASS|FAIL|WARN)  A\d+ /.test(l));
 const profile = (brand) =>
   JSON.parse(spawnSync("python3", ["-I", path.join(REPO, "content/engine/profile.py"), brand], { encoding: "utf8" }).stdout);
 const profileFile = (p) => {
@@ -50,12 +50,24 @@ const profileFile = (p) => {
 const events = (sink) =>
   fs.existsSync(sink) ? fs.readFileSync(sink, "utf8").trim().split("\n").map((l) => JSON.parse(l).event) : [];
 
+// #904: pages whose <main> carries dashes (literal and entity); the <header> dashes are outside the scanned part
+const DASH_PAGES = {
+  "/one-entity": "<p>Wait 5&ndash;7 days.</p><script>var a = '— —';</script>",
+  "/literal": "<p>Water weekly — less in winter.</p><p>Wait 5–7 days.</p>",
+  "/named": "<p>Water weekly &mdash; less in winter.</p><p>Wait 5&ndash;7 days.</p>",
+  "/numeric": "<p>Water weekly &#8212; less in winter.</p><p>Wait 5&#x2013;7 days.</p>",
+  "/mixed": "<h2>Why water — and when?</h2><p>Wait 5&#8211;7 days.</p>",
+};
+
 async function withServer(fn) {
   const page = fs.readFileSync(path.join(FX, "page.html"), "utf8");
   const srv = http.createServer((req, res) => {
     if (req.url.split("?")[0] === "/guide") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(page);
+    } else if (req.url in DASH_PAGES) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<html><body><header>a — b — c</header><main>${DASH_PAGES[req.url]}</main></body></html>`);
     } else if (req.url === "/moved") {
       res.writeHead(301, { location: "/guide" });
       res.end();
@@ -73,21 +85,21 @@ async function withServer(fn) {
 }
 
 // --- AC 14: exit codes on files ------------------------------------------------------------------------------------
-test("AC 14: dirty.mdx FAILs A1 and A4 only, summary '2 FAIL (9 checks)', exit 1", () => {
+test("AC 14: dirty.mdx FAILs A1 and A4 only, summary '2 FAIL (10 checks)', exit 1", () => {
   const r = run([path.join(FX, "dirty.mdx")]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.equal(aLines(r.stdout).length, 9, r.stdout);
+  assert.equal(aLines(r.stdout).length, 10, r.stdout);
   assert.match(line(r.stdout, "A1"), /^FAIL  A1 no AI-favoured words  \[1: "robust plant can wait"\]$/);
   assert.match(line(r.stdout, "A4"), /^FAIL  A4 /);
   assert.equal(aLines(r.stdout).filter((l) => l.startsWith("FAIL")).length, 2, r.stdout);
-  assert.equal(last(r.stdout), "2 FAIL (9 checks)");
+  assert.equal(last(r.stdout), "2 FAIL (10 checks)");
 });
 
-test("AC 14: clean.mdx passes every check, summary 'ALL PASS (9 checks)', exit 0", () => {
+test("AC 14: clean.mdx passes every check, summary 'ALL PASS (10 checks)', exit 0", () => {
   const r = run([path.join(FX, "clean.mdx")]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(aLines(r.stdout).map((l) => l.slice(0, 4)), Array(9).fill("PASS"));
-  assert.equal(last(r.stdout), "ALL PASS (9 checks)");
+  assert.deepEqual(aLines(r.stdout).map((l) => l.slice(0, 4)), Array(10).fill("PASS"));
+  assert.equal(last(r.stdout), "ALL PASS (10 checks)");
 });
 
 test("AC 14: the frontmatter fields are scanned (an A1 word only in the title FAILs)", () => {
@@ -103,13 +115,13 @@ test("AC 14: dirty.txt FAILs A5 and A8, exit 1", () => {
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(line(r.stdout, "A5"), /^FAIL  A5 transition openers \(Additionally, Moreover\.\.\.\)  \[1: "Moreover, their leaves stay"\]$/);
   assert.match(line(r.stdout, "A8"), /^FAIL  A8 no Title Case headings  \[1: "Why Office Plants Need Light"\]$/);
-  assert.equal(last(r.stdout), "2 FAIL (9 checks)");
+  assert.equal(last(r.stdout), "2 FAIL (10 checks)");
 });
 
 test("AC 14: clean.txt passes, exit 0", () => {
   const r = run([path.join(FX, "clean.txt")]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(last(r.stdout), "ALL PASS (9 checks)");
+  assert.equal(last(r.stdout), "ALL PASS (10 checks)");
 });
 
 // --- AC 15: URL input ----------------------------------------------------------------------------------------------
@@ -120,7 +132,7 @@ test("AC 15: page URL FAILs A2, A8 and A9; the 'delve' in <script> and text outs
   assert.match(line(r.stdout, "A2"), /^FAIL  A2 no stock AI phrases  \[1: "When it comes to light/);
   assert.match(line(r.stdout, "A8"), /^FAIL  A8 no Title Case headings  \[1: "Why Office Plants Need Light"\]$/);
   assert.match(line(r.stdout, "A9"), /^FAIL  A9 "\*\*Label:\*\* text" bullet runs  \[4: "- \*\*Cost:\*\*" \| "- \*\*Light:\*\*" \| "- \*\*Water:\*\*"\]$/);
-  assert.equal(last(r.stdout), "3 FAIL (9 checks)");
+  assert.equal(last(r.stdout), "3 FAIL (10 checks)");
 });
 
 test("AC 15: a redirect is followed", async () => {
@@ -136,6 +148,36 @@ test("AC 15: a 404 URL is a tooling error, exit 2", async () => {
   assert.equal(r.stdout, "");
 });
 
+// --- #904: A10 in URL mode and on files ----------------------------------------------------------------------------
+test("#904 URL: one entity dash is counted and PASSes; dashes outside <main> and in <script> are ignored", async () => {
+  const r = await withServer((base) => runAsync([`${base}/one-entity`]));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(line(r.stdout, "A10"), 'PASS  A10 at most one em/en dash  [1: "–7 days"]');
+});
+
+for (const route of ["/literal", "/named", "/numeric", "/mixed"]) {
+  test(`#904 URL: two dashes on ${route} FAIL A10 only`, async () => {
+    const r = await withServer((base) => runAsync([`${base}${route}`]));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(line(r.stdout, "A10"), /^FAIL  A10 at most one em\/en dash  \[2: /);
+    assert.equal(last(r.stdout), "1 FAIL (10 checks)");
+  });
+}
+
+test("#904: a draft and a text file with two dashes FAIL A10, exit 1", () => {
+  const dir = tmpDir();
+  const mdx = path.join(dir, "dashes.mdx");
+  fs.writeFileSync(mdx, fs.readFileSync(path.join(FX, "clean.mdx"), "utf8") + "\nWait a week — or two — first.\n");
+  const txt = path.join(dir, "dashes.txt");
+  fs.writeFileSync(txt, fs.readFileSync(path.join(FX, "clean.txt"), "utf8") + "\nWait 5–7 days — then water.\n");
+  for (const f of [mdx, txt]) {
+    const r = run([f]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(line(r.stdout, "A10"), /^FAIL  A10 at most one em\/en dash  \[2: /, f);
+    assert.equal(last(r.stdout), "1 FAIL (10 checks)", f);
+  }
+});
+
 // --- AC 16: --brand / --profile-json --------------------------------------------------------------------------------
 test("AC 16: ai_tells.allow_words [robust] from --profile-json clears A1 on dirty.mdx, A4 still FAILs", () => {
   const p = profile("benjis");
@@ -144,7 +186,7 @@ test("AC 16: ai_tells.allow_words [robust] from --profile-json clears A1 on dirt
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(line(r.stdout, "A1"), /^PASS  A1 /);
   assert.match(line(r.stdout, "A4"), /^FAIL  A4 /);
-  assert.equal(last(r.stdout), "1 FAIL (9 checks)");
+  assert.equal(last(r.stdout), "1 FAIL (10 checks)");
 });
 
 test("AC 16: --brand loads the profile through profile.py; an unknown brand exits 2", () => {
@@ -169,7 +211,7 @@ for (const [brand, rel, slug] of [
     fs.symlinkSync(NM, path.join(site, "node_modules"));
     const ref = spawnSync("node", [CHECK, site, slug, "--profile-json", pf, "--ai-tells"], { encoding: "utf8" });
     const mine = run([path.join(HERE, rel), "--profile-json", pf]);
-    assert.equal(aLines(ref.stdout).length, 9, ref.stdout + ref.stderr);
+    assert.equal(aLines(ref.stdout).length, 10, ref.stdout + ref.stderr);
     assert.deepEqual(aLines(mine.stdout), aLines(ref.stdout));
     assert.match(line(mine.stdout, "A3"), /^FAIL  A3 /, "the fixture's one A3 hit");
   });

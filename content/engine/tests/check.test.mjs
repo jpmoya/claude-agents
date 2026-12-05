@@ -106,7 +106,7 @@ test("rendered checks use the profile domain, blog path and sitemap URL", async 
   assert.match(line(r, "R18"), /^PASS  R18 robots.txt points to https:\/\/lobbyleaf\.com\/sitemap\.xml/);
 });
 
-// --- #892: --ai-tells (A1-A9) --------------------------------------------------------------------------
+// --- #892: --ai-tells (A1-A10) -------------------------------------------------------------------------
 const GOLDEN = fs.readFileSync(path.join(HERE, "golden/benjis/check.out"), "utf8");
 const FIRST_PARA = "Every January, the same thing happens near the front windows.";
 const withBody = (sentence) => POST.replace(FIRST_PARA, `${FIRST_PARA} ${sentence}`);
@@ -126,19 +126,19 @@ test("ai-tells AC 5: without --ai-tells the output is byte-identical to the froz
   assert.doesNotMatch(r.stdout, / A1 /);
 });
 
-test("ai-tells AC 3/7, #895 AC 5: nine A lines after F10, the fixture's one A3 hit FAILs, exit 1", () => {
+test("ai-tells AC 3/7, #895 AC 5: ten A lines after F10, the fixture's one A3 hit FAILs, exit 1", () => {
   const r = run([site(POST), SLUG, "--ai-tells"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   const lines = r.stdout.trimEnd().split("\n");
   const f10 = lines.findIndex((l) => l.includes(" F10 "));
   assert.deepEqual(
-    lines.slice(f10 + 1, f10 + 10).map((l) => l.split("  ")[1].split(" ")[0]),
-    ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"],
+    lines.slice(f10 + 1, f10 + 11).map((l) => l.split("  ")[1].split(" ")[0]),
+    ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10"],
   );
   assert.match(line(r.stdout, "A3"), /^FAIL  A3 negative parallelism \("not X, it's Y"\)  \[1: "not just a few inches/);
   assert.equal(line(r.stdout, "A1"), "PASS  A1 no AI-favoured words  [0]");
   assert.doesNotMatch(r.stdout, /^WARN/m);
-  assert.equal(lines.at(-1), "1 FAIL (31 checks, static only: rerun with --base-url for rendered checks)");
+  assert.equal(lines.at(-1), "1 FAIL (32 checks, static only: rerun with --base-url for rendered checks)");
 });
 
 test("ai-tells AC 7: an A2 hit fails the run with exit 1", () => {
@@ -146,7 +146,14 @@ test("ai-tells AC 7: an A2 hit fails the run with exit 1", () => {
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(line(r.stdout, "A2"), /^FAIL  A2 no stock AI phrases  \[1: "In summary, water less"\]/);
   // #895: the fixture's own A3 hit FAILs too, so the A2 hit makes two
-  assert.match(r.stdout.trimEnd().split("\n").at(-1), /^2 FAIL \(31 checks, /);
+  assert.match(r.stdout.trimEnd().split("\n").at(-1), /^2 FAIL \(32 checks, /);
+});
+
+test("#904: two dashes in the body fail A10 under --ai-tells, as they fail C5", () => {
+  const r = run([site(withBody("Water weekly — less in winter — then wait.")), SLUG, "--ai-tells"]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(line(r.stdout, "C5"), /^FAIL  C5 /);
+  assert.match(line(r.stdout, "A10"), /^FAIL  A10 at most one em\/en dash  \[2: /);
 });
 
 test("ai-tells AC 4: ai_tells.allow_words from --profile-json removes an A1 word", () => {

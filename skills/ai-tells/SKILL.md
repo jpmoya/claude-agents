@@ -1,13 +1,13 @@
 ---
 name: ai-tells
-description: Writer-facing guide to the nine AI-writing tells (A1 to A9) that fail a blog post at publish time, with a plain explanation, the exact FAIL trigger and a bad to good rewrite per brand for each one, plus a runner (check.mjs) that checks a draft .mdx, a plain text file or a page URL before handoff. Read it before drafting; run the runner on the draft before committing. Rewrites never add a fact.
+description: Writer-facing guide to the ten AI-writing tells (A1 to A10) that fail a blog post at publish time, with a plain explanation, the exact FAIL trigger and a bad to good rewrite per brand for each one, plus a runner (check.mjs) that checks a draft .mdx, a plain text file or a page URL before handoff. Read it before drafting; run the runner on the draft before committing. Rewrites never add a fact.
 ---
 
 # AI tells: write without them
 
 Readers and search engines have learned the wording that AI-written prose leans on. A post that uses it reads as
-generated, whatever its facts. The blog publisher treats every tell as a blocker: it runs these nine checks (A1 to
-A9) with `blog-seo-aeo/check.mjs --ai-tells` and publishes only when all of them PASS. This guide lets you catch them
+generated, whatever its facts. The blog publisher treats every tell as a blocker: it runs these ten checks (A1 to
+A10) with `blog-seo-aeo/check.mjs --ai-tells` and publishes only when all of them PASS. This guide lets you catch them
 while you write, so the draft reaches the publisher clean.
 
 The rules, word lists, phrases and thresholds live in one place, `skills/blog-seo-aeo/ai-tells.mjs` (the full A1
@@ -29,14 +29,11 @@ node ~/.claude/skills/ai-tells/check.mjs <file.mdx|file.txt|url> [--brand <b>]
   instead. With neither, no brand adjustments apply.
 
 Output is one line per check (`PASS  A1 ...  [0]` or `FAIL  A4 ...  [1: "the matched words"]`), then
-`ALL PASS (9 checks)` or `<n> FAIL (9 checks)`.
+`ALL PASS (10 checks)` or `<n> FAIL (10 checks)`.
 
 Exit codes: 0 means every check passed, 1 means at least one FAIL, and 2 means a usage or tooling error (unreadable
 file, broken frontmatter YAML, a URL that fails or returns a non-2xx status, a bad profile value). A tooling error is
 also reported to the pipeline's error channel.
-
-Dashes are not checked here. For posts they are covered by blog-seo-aeo C5 (at most one em or en dash in the whole
-file) and F10 (none in the frontmatter), which the publisher runs in the same pass.
 
 ## How to fix a tell
 
@@ -201,3 +198,22 @@ colon count too).
   - Visits on a recurring schedule
   - A report sent after each visit
   ```
+
+### A10 Em and en dashes
+
+What it is: the em dash (—) and the en dash (–), counted together across the scanned text. On a page, a dash written
+as an HTML entity (`&mdash;`, `&ndash;` or the numeric form) counts too.
+
+Why readers notice: AI text leans on dashes to bolt one clause onto another.
+
+FAIL trigger: 2 or more. One is allowed. Hyphens do not count.
+
+The publisher also runs two stricter dash checks that this runner does not: blog-seo-aeo C5 (at most one em or en
+dash in the whole file, code blocks and frontmatter comments included) and F10 (none in the frontmatter text). So keep
+dashes out of the frontmatter, and keep the whole file to one.
+
+- benjis. Bad: "Office plants need less water in winter — brown tips can come from watering — and dry air plays a part
+  too." Good: "Office plants need less water in winter. Brown tips can come from watering, and dry air plays a part
+  too."
+- field-services. Bad: "Each site keeps its own visit notes – they sync to the account – so the office can answer a
+  client." Good: "Each site keeps its own visit notes. They sync to the account, so the office can answer a client."
