@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// AI-tells runner for one draft, text file or page (#895): the A1-A9 wording checks of
+// AI-tells runner for one draft, text file or page (#895): the A1-A10 wording checks of
 // ../blog-seo-aeo/ai-tells.mjs (the one rule source; this file holds no rule, word or phrase). Read-only.
 // Usage: node check.mjs <file|url> [--brand <b> | --profile-json <file>]
 //   .mdx / .md   the --- YAML frontmatter (parsed by python3 + PyYAML, as content/engine/profile.py needs) and the
@@ -10,7 +10,7 @@
 //   other files  plain text: the whole file, with #/##/### lines as headings
 //   --brand loads the profile through content/engine/profile.py; --profile-json reads one; with neither, no
 //   ai_tells overrides apply. Only the profile's ai_tells.extra_banned_words / ai_tells.allow_words are used.
-// Output: one "PASS|FAIL  <label>  [<detail>]" line per check, then "ALL PASS (9 checks)" or "<n> FAIL (9 checks)".
+// Output: one "PASS|FAIL  <label>  [<detail>]" line per check, then "ALL PASS (10 checks)" or "<n> FAIL (10 checks)".
 // Exit 0 = no FAIL, 1 = at least one FAIL, 2 = usage or tooling error. A tooling error (unreadable file, YAML error,
 // fetch error or non-2xx, bad profile or ai_tells value) is also reported through content/engine/report_error.py
 // (route ai-tells/check.mjs; the message carries the error text, the input kind and a URL's host only).

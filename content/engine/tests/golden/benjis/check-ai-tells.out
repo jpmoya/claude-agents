@@ -29,5 +29,6 @@ PASS  A6 lists-of-three density  [6: "placement, watering and light can cause th
 PASS  A7 no emoji  [0]
 PASS  A8 no Title Case headings  [0]
 PASS  A9 "**Label:** text" bullet runs  [0]
-1 FAIL (31 checks, static only: rerun with --base-url for rendered checks)
+PASS  A10 at most one em/en dash  [0]
+1 FAIL (32 checks, static only: rerun with --base-url for rendered checks)
 exit=1

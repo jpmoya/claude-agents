@@ -52,7 +52,7 @@ The seed file (profile `seed_file`, relative to `~/dev`) is reference material f
 - Claims, credentials, client-name rules and the brand's vocabulary: exactly as rules.md says. Use no credential rules.md does not list.
 - Keep em dashes to at most one per post.
 - No "Here's" openers and none of the retired phrases in the tone guide.
-- No AI tells: read `~/.claude/skills/ai-tells/SKILL.md` before drafting. It explains the nine tells (A1 to A9) the publisher fails a post on and how to write around each one in the brand's voice.
+- No AI tells: read `~/.claude/skills/ai-tells/SKILL.md` before drafting. It explains the ten tells (A1 to A10) the publisher fails a post on and how to write around each one in the brand's voice.
 
 ## Service link
 

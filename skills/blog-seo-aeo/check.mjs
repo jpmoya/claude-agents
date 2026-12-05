@@ -6,7 +6,7 @@
 //   static checks always run (frontmatter, copy, files);
 //   --base-url adds rendered checks (canonical, social tags, JSON-LD, robots.txt, llms.txt, sitemap);
 //   --live curls every internal link on the profile's domain (200, no redirect);
-//   --ai-tells adds the A1-A9 wording checks (ai-tells.mjs) after F10, with the profile's optional
+//   --ai-tells adds the A1-A10 wording checks (ai-tells.mjs) after F10, with the profile's optional
 //   ai_tells.extra_banned_words / ai_tells.allow_words. Each A-check is PASS or FAIL, like every other check (#895).
 // Exit 0 = every check passed, 1 = at least one FAIL, 2 = usage/tooling error (an --ai-tells error is also
 // reported through content/engine/report_error.py).
