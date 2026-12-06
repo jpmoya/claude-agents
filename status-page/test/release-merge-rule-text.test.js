@@ -174,7 +174,10 @@ describe('#222: auto-release workflow wording (direct-route changes)', () => {
   it('release-promotion skill: promotion exception names the kill-switched auto-release workflow and release/auto-* PRs', () => {
     expect(promo).toMatch(/kill-switched auto-release workflow/);
     expect(promo).toContain('release/auto-');
-    expect(promo).toMatch(/agents (still )?never merge to `main` themselves/);
+    // Was "agents never merge to `main` themselves", stale since JP's 2026-10-23/24 direction ("You never need my merge"):
+    // once JP's `go` is posted and CI is green, the session or an agent merges the promotion PR itself.
+    expect(promo).toMatch(/\*\*not JP's to click\*\*/);
+    expect(promo).toMatch(/merges the promotion PR to `main` itself/);
   });
 
   it('deployer.md picks its final line from the merged PR route:* label', () => {

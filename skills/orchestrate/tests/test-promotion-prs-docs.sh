@@ -19,12 +19,12 @@ test_pp_promotion_prs_docs() {
   chk "project-manager.md: preparing a promotion PR is done directly, merging JP-only" 'preparing a promotion PR.*directly|directly.*preparing a promotion PR' "$PM"
   # #221 — PR body states the ledger check as found; never pre-claims a prod apply
   L=$(grep -F 'Exception — promotion PRs' "$S")   # moved from CLAUDE.md to the release-promotion skill
-  echo "$L" | grep -qE 'as found at writing time' && echo "$L" | grep -qE 'pending — apply and record before merge' || { echo "FAIL: CLAUDE.md: ledger check stated as found, pending files marked 'pending — apply and record before merge'"; fail=1; }
-  echo "$L" | grep -qE 'never states? (that )?a migration (was )?applied' && echo "$L" | grep -qE 'until its production ledger row exists' && echo "$L" | grep -qE 'applied_at' || { echo "FAIL: CLAUDE.md: no applied/recorded claim until prod ledger row exists; apply reported in a comment quoting applied_at"; fail=1; }
+  echo "$L" | grep -qE 'as found at writing time' && echo "$L" | grep -qE 'pending — apply and record before merge' || { echo "FAIL: release-promotion skill: ledger check stated as found, pending files marked 'pending — apply and record before merge'"; fail=1; }
+  echo "$L" | grep -qE 'never states? (that )?a migration (was )?applied' && echo "$L" | grep -qE 'until its production ledger row exists' && echo "$L" | grep -qE 'applied_at' || { echo "FAIL: release-promotion skill: no applied/recorded claim until prod ledger row exists; apply reported in a comment quoting applied_at"; fail=1; }
   # negative-safe: "applied to production" only inside a never/until clause
-  if echo "$L" | grep -qiE 'applied to production' && ! echo "$L" | grep -qiE '(never|until)[^.]*applied to production|applied to production[^.]*until'; then echo "FAIL: CLAUDE.md: 'applied to production' outside a never/until clause"; fail=1; fi
+  if echo "$L" | grep -qiE 'applied to production' && ! echo "$L" | grep -qiE '(never|until)[^.]*applied to production|applied to production[^.]*until'; then echo "FAIL: release-promotion skill: 'applied to production' outside a never/until clause"; fail=1; fi
   # #222 — kill-switched auto-release workflow named in the promotion exception
-  echo "$L" | grep -qF 'release/auto-' || { echo "FAIL: CLAUDE.md: promotion exception names release/auto-* PRs"; fail=1; }
+  echo "$L" | grep -qF 'release/auto-' || { echo "FAIL: release-promotion skill: promotion exception names release/auto-* PRs"; fail=1; }
   [ $fail -eq 0 ] && echo "PASS"; return $fail
 }
 

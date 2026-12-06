@@ -400,8 +400,8 @@ test_dd_ac18_project_manager_sections_and_untouched_parts_byte_identical() {
   # re-pinned for #106 (tail hash: project-manager.md line 104 only)
   # re-pinned for #168 (promotion-PR exception, §1 only) and #192 (delivery-lead.md: name, intro sentence, DECISION marker spelling)
   # re-pinned 2026-10-31 (JP rule: duplicate check before every ticket; §1 plan-shape sentence only)
-  # re-pinned 2026-12-06 (CLAUDE.md slimming: promotion-PR exception pointers in §1, Approval and §7b now name skills/release-promotion/SKILL.md; both pins were already stale on main)
-  assert_eq "$head" "0461b02e8a36a979036f7d739df45e21a2c94d1b354f96dd701882c7c7b431ba" "AC18: frontmatter + section 1 (re-pinned for #434 after #437; earlier #117, JP-only paragraph Slack carve-out only)" || return 1
+  # re-pinned 2026-12-06 (CLAUDE.md slimming: promotion-PR exception pointers in §1, Approval and §7b now name skills/release-promotion/SKILL.md; both pins were already stale on main, so this also accepts every earlier change to those sections since the old pins)
+  assert_eq "$head" "d1f04bc1792a99ed34816c69dc45aa731bcee83554eafe6be67b3d9d67f1828b" "AC18: frontmatter + section 1 (re-pinned for #434 after #437; earlier #117, JP-only paragraph Slack carve-out only)" || return 1
   # re-pinned for #311 PR: head hash set to origin/main's current delivery-lead.md (#335 changed §1); #311 itself does not touch delivery-lead.md
   # re-pinned for #198 (§3 pacing sentence and §4 headless line) and #192 (status-card sentence rename only)
   # re-pinned for #236 (§5 deployer-merged-no-marker row narrowed; no no-decision relaunch for a deployer BLOCKED)

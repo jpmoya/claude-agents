@@ -9,7 +9,7 @@ The two agents carry their own method: `agents/pipeline-diagnostician.md` (read-
 
 ## When it is owed
 
-- A run held, exited, restarted or stopped without a marker unexpectedly (one relaunch is fine; a repeat is an incident).
+- A run held, exited, restarted or stopped without a marker unexpectedly.
 - A status card you are about to give says `TECHNICAL PROBLEM: Yes` and no self-heal ticket exists for it. Launch the review; do not just report that it is owed.
 - Before proposing or filing any incident-driven change to `agents/`, `hooks/` or `skills/orchestrate`. A change JP directs in the conversation does not need the review.
 

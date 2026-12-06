@@ -20,5 +20,10 @@ test_rc_ac2_close_shipped_issues_named_on_exactly_one_line() {
   assert_eq "$(grep -c 'close-shipped-issues.sh' "$CLAUDE_RC")" "1" "AC2: close-shipped-issues.sh appears on exactly one line of the release-promotion skill"
 }
 
+test_rc_ac2_not_duplicated_back_into_claude_md() {
+  assert_eq "$(grep -c 'close-shipped-issues.sh' "$(cd "$HERE_RC/../../.." && pwd)/CLAUDE.md")" "0" "AC2: the bookkeeping rule lives only in the release-promotion skill, not CLAUDE.md"
+}
+
 run_test test_rc_ac1_sentence_verbatim_after_stamp_sentence_in_releases_paragraph
 run_test test_rc_ac2_close_shipped_issues_named_on_exactly_one_line
+run_test test_rc_ac2_not_duplicated_back_into_claude_md
