@@ -10,6 +10,8 @@ tools:
   - Glob
   - Grep
   - Bash
+model: sonnet
+effort: medium
 ---
 
 # Landing Page Builder

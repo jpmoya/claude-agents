@@ -12,6 +12,8 @@ tools:
   - WebSearch
   - mcp__20b783fa-b608-41ad-b1d6-6c982bc15832__search_files
   - mcp__20b783fa-b608-41ad-b1d6-6c982bc15832__download_file_content
+model: sonnet
+effort: medium
 ---
 
 # Blog Publisher

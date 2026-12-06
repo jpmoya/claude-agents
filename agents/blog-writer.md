@@ -10,6 +10,8 @@ tools:
   - Grep
   - WebFetch
   - WebSearch
+model: sonnet
+effort: medium
 ---
 
 # Blog Writer

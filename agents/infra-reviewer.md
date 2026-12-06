@@ -2,6 +2,7 @@
 name: infra-reviewer
 description: "Reviews an infra-planner runbook before anything is executed — the code-reviewer of the infra track. Checklist review only: every step has a runnable command, a checkable expected value, a real verification, a rollback that reverses that step; ordering is staging → additive prod → switch → remove; prod steps depend on the right PRs being on main; no secret values; evidence is current. Spot-checks the planner's evidence with the same read-only commands. Never edits the plan, never runs a mutating command."
 tools: Bash, Read, Grep, Glob
+model: sonnet
 effort: medium
 ---
 
