@@ -409,7 +409,8 @@ test_dd_ac18_project_manager_sections_and_untouched_parts_byte_identical() {
   # re-pinned for #627 (§4 idle-file rule: lead touches goal-<id>.idle when only waiting on JP)
   # re-pinned for #678 (§3 cross-repo goals line only: the note that a triaged Sentry bug gets its agent-go from the supervisor's intake gate)
   # re-pinned 2026-11-16 (JP rule: done means on prod; new section 7b + the section 8 report split MERGED TO STAGING / LIVE ON PROD)
-  assert_eq "$tail" "ceba8240c4840fe41232784b6786faf581596c50a5b5c73d2fc4e9bd4648a8db" "AC18: sections 3-8 (re-pinned for #678 after #442 / GOAL_SERIAL #554; earlier #198 + #192, rename only; #236 playbook row; #332 run-state path)" || return 1
+  # re-pinned 2026-12-06 (CLAUDE.md optimisation: §8 status-card pointer now names skills/orchestrate/SKILL.md, and the [jp] relay line points at CLAUDE.md's renamed bullet; pointer text only)
+  assert_eq "$tail" "6a49e2e269c71604f5ec01b3b2f8df3e4dff2731388926127a413bdf62322e6d" "AC18: sections 3-8 (re-pinned for #678 after #442 / GOAL_SERIAL #554; earlier #198 + #192, rename only; #236 playbook row; #332 run-state path)" || return 1
 }
 
 # ---------------------------------------------------------------------------------------- AC19-AC20 docs
@@ -425,10 +426,11 @@ test_dd_ac19_readme_paragraph() {
 
 test_dd_ac19_claude_md_paragraph() {
   local p s
-  p=$(grep '^\*\*Delivery lead\.\*\*' "$CLAUDE_DD" | head -1)
-  assert_ne "$p" "" "AC19: CLAUDE.md has a paragraph starting **Delivery lead.**" || return 1
+  # the paragraph moved from CLAUDE.md to the orchestrate skill's deliver.sh section (CLAUDE.md optimisation, 2026-12-06)
+  p=$(grep '^\*\*Delivery lead\.\*\*' "$ROOT_DD/skills/orchestrate/SKILL.md" | head -1)
+  assert_ne "$p" "" "AC19: orchestrate SKILL.md has a paragraph starting **Delivery lead.**" || return 1
   for s in 'main agent of its own session' '[project-manager] DECISION'; do
-    dd_text_has "AC19: CLAUDE.md paragraph" "$p" "$s" || return 1
+    dd_text_has "AC19: orchestrate SKILL.md paragraph" "$p" "$s" || return 1
   done
 }
 

@@ -4,7 +4,7 @@
 # the Hard-limits command and the CLAUDE.md phrase re-pinned to the new wording).
 ROOT_AF=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 ADJ_AF="$ROOT_AF/agents/pipeline-adjudicator.md"
-CMD_AF="$ROOT_AF/CLAUDE.md"
+CMD_AF="$ROOT_AF/skills/pipeline-incident-review/SKILL.md"   # the incident paragraph moved from CLAUDE.md to this skill (CLAUDE.md optimisation, 2026-12-06)
 
 af_has() { grep -qF -- "$2" "$1" || { fail "$(basename "$1"): missing [$2]"; return 1; }; }
 af_lacks() { if grep -qiF -- "$2" "$1"; then fail "$(basename "$1"): still contains [$2]"; return 1; fi; }
@@ -48,7 +48,8 @@ test_af_ac6_description() {
   assert_contains "$d" 'agent-go' "description" || return 1
 }
 
-test_af_ac7_claude_md() {
+test_af_ac7_claude_md() {   # CMD_AF is now the pipeline-incident-review skill; CLAUDE.md keeps a one-line pointer
+  af_lacks "$ROOT_AF/CLAUDE.md" 'only after JP says yes' || return 1
   af_lacks "$CMD_AF" 'only after JP says yes' || return 1
   af_lacks "$ADJ_AF" 'only after JP says yes' || return 1
   af_has "$CMD_AF" 'files its own fix ticket (no `agent-go`)' || return 1   # #632: was 'files and queues'

@@ -116,8 +116,9 @@ test_i88_orchestrator_run_log_lists_loop_cap() {
   assert_contains "$sec" '"stage":"delegated-decision","result":"fail"' "#88: delegated-decision example still there" || return 1
 }
 
-test_i88_claude_md_resolves_wording() {
-  i88_has "$ROOT_I88/CLAUDE.md" 'a `Resolves: <URL of the comment this answers>` line' || return 1
+test_i88_claude_md_resolves_wording() {   # the Delivery lead paragraph moved from CLAUDE.md to the orchestrate skill (2026-12-06)
+  i88_has "$ROOT_I88/skills/orchestrate/SKILL.md" 'a `Resolves: <URL of the comment this answers>` line' || return 1
+  i88_lacks "$ROOT_I88/skills/orchestrate/SKILL.md" 'a `Resolves:` line pointing at the comment' || return 1
   i88_lacks "$ROOT_I88/CLAUDE.md" 'a `Resolves:` line pointing at the comment' || return 1
 }
 

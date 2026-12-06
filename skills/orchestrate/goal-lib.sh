@@ -1459,7 +1459,7 @@ _goal_ship_gate() {
   return 1
 }
 
-goal_card() {  # <title> <status> <what's up> <needed> — the standard status card (CLAUDE.md "Status answers"), composed here, never parsed
+goal_card() {  # <title> <status> <what's up> <needed> — the standard status card (skills/orchestrate/SKILL.md "Status card"), composed here, never parsed
   printf '%s\nSTATUS:    %s\nWHAT'"'"'S UP: %s\nNEEDED FROM YOU: %s\nTECHNICAL PROBLEM: No\nSELF-HEAL TICKETS: None\n\n' "$1" "$2" "$3" "$4"
 }
 

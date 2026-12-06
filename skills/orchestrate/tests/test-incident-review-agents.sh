@@ -168,11 +168,16 @@ test_ir_ac5_not_wired_into_pipeline() {
 
 test_ir_ac6_claude_md_paragraph() {
   local section s
+  # 2026-12-06: the procedure moved to skills/pipeline-incident-review/SKILL.md; CLAUDE.md keeps a pointer to it
   section=$(ir_claude_md_section)
   [ -n "$section" ] || { fail "CLAUDE.md: '## Software development' section not found"; return 1; }
+  for s in 'pipeline-incident-review' 'DO NOW' 'verdict card'; do
+    assert_contains "$section" "$s" "CLAUDE.md Software development section (pointer)" || return 1
+  done
+  section=$(cat "$ROOT_IR/skills/pipeline-incident-review/SKILL.md")
   for s in 'pipeline-diagnostician' 'pipeline-adjudicator' 'verdict card' 'fresh context' \
            'DO NOW' 'the orchestrator ban does not apply'; do
-    assert_contains "$section" "$s" "CLAUDE.md Software development section" || return 1
+    assert_contains "$section" "$s" "pipeline-incident-review skill" || return 1
   done
 }
 

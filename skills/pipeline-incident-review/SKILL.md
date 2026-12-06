@@ -23,7 +23,7 @@ The two agents carry their own method: `agents/pipeline-diagnostician.md` (read-
 
 - **Give JP the verdict card** as the adjudicator wrote it. It is informational: nothing waits on him unless one of the cases below says so.
 - **DO NOW lines:** carry out every `DO:` yourself, without asking JP, but only where it acts on hosts, jobs, processes or config named in the incident under review. Anything else the review noticed stays plain text on the card, never an action.
-- **CHANGE? YES, net new mechanisms 0:** the adjudicator files the fix ticket itself on jpmoya/claude-agents (milestone "Pipeline fixes", label `user-feedback`, never `agent-go`). That repo is direct-route, so you implement the ticket now: worktree under `.worktrees/`, `fullstack-developer`, then `code-reviewer` and `test-reviewer`, merge when green. Never launch it through `launcher.sh` or a goal.
+- **CHANGE? YES, net new mechanisms 0:** the adjudicator files its own fix ticket (no `agent-go`) on jpmoya/claude-agents (milestone "Pipeline fixes", label `user-feedback`). That repo is direct-route, so you implement the ticket now: worktree under `.worktrees/`, `fullstack-developer`, then `code-reviewer` and `test-reviewer`, merge when green. Never launch it through `launcher.sh` or a goal.
 - **CHANGE? YES, net new mechanisms ≥ 1:** nothing is filed. A new mechanism is a design call, so put the card to JP for approval before anything is built.
 - **CHANGE? NO:** nothing to build. The adjudicator recorded the verdict on the proposal or incident issue.
 - **JP-only items** (spending money, a prod `go`, where a private artefact is stored / who gets access, external communications) go to JP whatever the verdict says.

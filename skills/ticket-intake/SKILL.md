@@ -16,7 +16,7 @@ Both are idempotent: re-running the helper on a ticket that already has them cha
 
 The hook fires on wording, so it can be wrong ("close the ticket", "what is the issue with the deploy"). If JP did not ask for a ticket to be created, say so in one line and carry on with the real request. Otherwise find the target repo (from the conversation, the checkout, or the ticket's subject). If it is not clear and cannot be inferred, that is the one thing to ask.
 
-**`jpmoya/claude-agents` is exempt (direct route).** Tickets in this repo never get `agent-go` and never join a goal or project (`DIRECT_ROUTE_REPOS`: launcher.sh refuses the repo, deliver.sh refuses a goal on it). Do step 1 (duplicate check) and step 3 (product-manager files it, for history), skip everything else, and implement it with subagents as CLAUDE.md says. The helper and the guard both leave this repo alone.
+**`jpmoya/claude-agents` is exempt (direct route).** Tickets in this repo never get `agent-go` and never join a goal or project (`DIRECT_ROUTE_REPOS`: launcher.sh refuses the repo, deliver.sh refuses a goal on it). Do step 1 (duplicate check) and step 3 (product-manager files it, for history), skip everything else, and implement it with subagents as CLAUDE.md says (direct-route bullet). The helper and the guard both leave this repo alone.
 
 ## Step 1: duplicate check, first
 
@@ -38,7 +38,7 @@ lists the open registered goals whose scope is a GitHub Project and that cover t
 
 ## Step 3: file through product-manager
 
-Never hand-write the ticket and never use an ad-hoc `general-purpose` subagent (CLAUDE.md "Who writes tickets"). Dispatch `product-manager` (Agent tool) with a brief that contains, as lines of their own:
+Never hand-write the ticket and never use an ad-hoc `general-purpose` subagent (CLAUDE.md "Tickets"); outside this skill the one alternative is a short brief plus an orchestrator launch, so the PM stage refines it. A ticket never reaches JP with a blocking "Open questions for JP" section: the PM decides from evidence (consulting the solutions-architect on technical questions) and lists whatever is left as non-blocking questions with a stated default; only JP-only items may block (`agents/product-manager.md`). Dispatch `product-manager` (Agent tool) with a brief that contains, as lines of their own:
 
 ```
 Reported by: JP (directly)

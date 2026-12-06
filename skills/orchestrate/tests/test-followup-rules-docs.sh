@@ -19,10 +19,14 @@ fu_text_has_i() { printf '%s\n' "$2" | grep -qiE -- "$3" || { fail "$1: missing 
 
 test_fu_ac1_claude_md_forbids_general_purpose_ticket_writing() {
   local sec line
-  sec=$(awk '/^## Software development/ { on = 1; next } /^## Google integrations/ { on = 0 } on { print }' "$CLAUDE_FU")
-  assert_ne "$sec" "" "CLAUDE.md Software development section exists" || return 1
+  # 2026-12-06: the full rule moved to the ticket-intake skill (step 3); CLAUDE.md keeps the one-line prohibition
+  line=$(awk '/^## Software development/ { on = 1; next } /^## Google/ { on = 0 } on { print }' "$CLAUDE_FU" | grep -F 'general-purpose' | head -1)
+  assert_ne "$line" "" "AC1: CLAUDE.md Software development section still names the ad-hoc \`general-purpose\` subagent" || return 1
+  fu_text_has_i "AC1: CLAUDE.md general-purpose sentence is a prohibition" "$line" 'never|must not|do not|not ' || return 1
+  sec=$(sed -n '/^## Step 3/,/^## Step 4/p' "$ROOT_FU/skills/ticket-intake/SKILL.md")
+  assert_ne "$sec" "" "ticket-intake SKILL.md Step 3 exists" || return 1
   line=$(printf '%s\n' "$sec" | grep -F 'general-purpose' | head -1)
-  assert_ne "$line" "" "AC1: the Software development section must name the ad-hoc \`general-purpose\` subagent" || return 1
+  assert_ne "$line" "" "AC1: ticket-intake Step 3 must name the ad-hoc \`general-purpose\` subagent" || return 1
   fu_text_has_i "AC1: the general-purpose sentence is a prohibition" "$line" 'never|must not|do not|not ' || return 1
   fu_text_has_i "AC1: it says a ticket is not hand-written that way" "$sec" 'hand-writ' || return 1
   fu_text_has_i "AC1: routes tickets to product-manager" "$sec" 'product-manager' || return 1

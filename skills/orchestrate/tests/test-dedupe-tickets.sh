@@ -271,9 +271,10 @@ print(sum(1 for e in s["hooks"]["PreToolUse"] if e.get("matcher") == "Bash"
 
 test_dup_ticket_filers_told_to_search_first() {
   local f
-  for f in agents/intake.md agents/product-manager.md agents/delivery-lead.md agents/pipeline-adjudicator.md agents/solutions-architect.md CLAUDE.md; do
+  for f in agents/intake.md agents/product-manager.md agents/delivery-lead.md agents/pipeline-adjudicator.md agents/solutions-architect.md skills/ticket-intake/SKILL.md; do   # CLAUDE.md now points at ticket-intake + dedupe-ticket-guard.sh (2026-12-06)
     grep -qF 'find-duplicates.sh' "$ROOT_DUP/$f" || { fail "$f does not name find-duplicates.sh"; return 1; }
   done
+  grep -qF 'dedupe-ticket-guard.sh' "$ROOT_DUP/CLAUDE.md" || { fail "CLAUDE.md does not point at dedupe-ticket-guard.sh"; return 1; }
   grep -qF -- '--label user-feedback --search' "$ROOT_DUP/agents/intake.md" && { fail "intake still searches only the user-feedback label"; return 1; }
   return 0
 }

@@ -42,10 +42,12 @@ test_rs_ac3_helper_fails_when_literal_absent() {
   fi
 }
 
-# #215: CLAUDE.md tells sessions to run the bump script, never to choose a version.
+# #215: sessions are told to run the bump script, never to choose a version. The rule lives in the release-promotion
+# skill (loaded before any promotion PR); CLAUDE.md only points there (2026-12-06 optimisation).
 test_rs_215_claude_md_bump_script() {
-  local f   # the full rule moved to the release-promotion skill; CLAUDE.md keeps the one-sentence rule
-  for f in "$ROOT_RS/skills/release-promotion/SKILL.md" "$ROOT_RS/CLAUDE.md"; do
+  local f
+  grep -qF 'release-promotion' "$ROOT_RS/CLAUDE.md" || { fail "CLAUDE.md: no pointer to the release-promotion skill"; return 1; }
+  for f in "$ROOT_RS/skills/release-promotion/SKILL.md"; do
     grep -qF 'bump-version.sh' "$f" && grep -qiF 'never choose a version' "$f" \
       || { fail "$f: missing bump-version.sh / never choose a version"; return 1; }
   done

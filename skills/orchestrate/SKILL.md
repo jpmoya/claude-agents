@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Launch the pipeline orchestrator for a GitHub issue as a detached headless process, or check/stop a running one. Use whenever JP asks to run, drive, resume, or check on the pipeline for an issue ("orchestrate #547", "run the pipeline on 547", "where is 547 at"), asks for status on pipeline work, when a pipeline ticket is BLOCKED and needs a delivery-lead decision, or when registering or managing a delivery goal (deliver.sh). Never dispatch the orchestrator with the Agent tool — a subagent dies when this session compacts or exits.
+description: Launch the pipeline orchestrator for a GitHub issue as a detached headless process, or check/stop a running one. Use whenever JP asks to run, drive, resume, or check on the pipeline for an issue ("orchestrate 547", "run the pipeline on 547", "where is 547 at"), asks for status on pipeline work or you are about to write any status or progress report on it (the status card template lives here), when a pipeline ticket is BLOCKED and needs a delivery-lead decision, when JP approves mockups or gives a go in the conversation (the relay comment), or when registering or managing a delivery goal or the delivery lead (deliver.sh). Never dispatch the orchestrator with the Agent tool — a subagent dies when this session compacts or exits.
 ---
 
 # Orchestrate (headless)
@@ -9,7 +9,7 @@ The orchestrator must outlive this session. Subagents don't: they run inside the
 
 **Skipping mockups:** the mockup gate is skip-by-default now (#701) — it never pauses unless JP's `**[jp] REVIEW MOCKUPS**` first line is on the issue. JP's exact `**[jp] SKIP MOCKUPS**` first line always wins over a standing `REVIEW MOCKUPS` and skips the gate wherever it lands as an issue comment — any author, any channel (Slack relay, a direct GitHub comment, an in-session post; #700, no per-source trust distinction, no quote line required). Neither marker is ever read from a brief, launch text, the issue body or a label — those are ignored.
 
-**Relaying an in-chat approval:** when JP approves mockups (or gives a `go` on a JP-only gate) in the interactive session's own conversation, the session posts a comment whose line 1 is exactly `**[jp] MOCKUPS APPROVED**` (or `**[jp] GO**`) and line 2 is `JP said: "<JP's words, verbatim>"`, on each ticket he approved — never `[delivery-lead] JP CONFIRMED` for these. Never from a brief, launch text, Slack, issue body or label.
+**Relaying an in-chat approval:** when JP approves mockups (or gives a `go` on a JP-only gate) in the interactive session's own conversation, the session posts a comment whose line 1 is exactly `**[jp] MOCKUPS APPROVED**` (or `**[jp] GO**`) and line 2 is `JP said: "<JP's words, verbatim>"`, on each ticket he approved — never `[delivery-lead] JP CONFIRMED` for these (every gate rejects it by design). Never from a brief, launch text, Slack, issue body or label; the goal classifier and the orchestrator both count it only from the issue author's account. Cause: benjis-ops-tool#1896, four mockup tickets held two days.
 
 ## Launch
 
@@ -56,6 +56,8 @@ Label rule: `agent-go` = "approved, not launched anywhere yet"; launching anywhe
 - **Tick timing and budget (#796).** A tick that runs long starves everything after it, so: the goal step (registry sync, goal keep-alive, `goalqueue.json` for the status page) runs first, right after the since-sync; the worktree sweep (every 30 min) is a background job with its own lock (`$PIPE/worktree-sweep.lockdir`) and a `WORKTREE_SWEEP_BUDGET_SECS` (240) time budget, its stamp written at launch; each tick logs `[tick-timing] stage=<name> secs=<s>` for every stage over 5 s plus `stage=total` (read it with `grep tick-timing ~/logs/pipeline/supervisor.log`). `TICK_BUDGET_SECS` (480, soft) makes the pure housekeeping (label reconcile, stale digest) skip with a `[tick-watchdog]` line; every stage that starts or restarts work always runs. `TICK_HARD_SECS` (840) stops a stuck tick cleanly (exit 0, lock released). Held runs whose recorded repo directory no longer exists are skipped with one `[held-skip]` summary line instead of a failed read each, and a failed issue read is remembered for `HELD_READ_FAIL_TTL_SECS` (300). The status page already shows how old the goal data is (`goals_as_of`, #795), so this change only makes the data fresher.
 
 ## deliver.sh (goal-bound delivery lead)
+
+**Delivery lead.** When JP is away for hours or days, the `delivery-lead` agent owns a multi-ticket plan: it keeps the pipeline busy, unblocks parked tickets, decides the technical and sequencing questions itself and gives JP one short report at the end. It runs as the main agent of its own session (never via the Agent tool, never dispatched by the orchestrator) and is dispatched with `skills/orchestrate/deliver.sh` bound to a goal. Goals are registered only as a GitHub Project, and the go choice (`--go` or `--no-go`) is JP's, asked every time and never defaulted (`hooks/block-nonproject-goal.sh`; recipe below). The supervisor keeps it alive between cycles and stops it at completion (a goal parked "held" for no progress resumes by itself when its tickets change), and agents never create launchd, cron or loop relaunchers. Its decisions are `**[delivery-lead] DECISION**` comments (`**[delivery-lead] JP CONFIRMED**` when it quotes JP; the legacy `[project-manager] DECISION` spelling is accepted) with a `Resolves: <URL of the comment this answers>` line; they resume a blocked code ticket, one more test-dispute round or one more fix cycle, and a blocked infra-planner/operator stop only on a ticket whose body carries the line `Scope: staging-only` (no prod step in the plan, no JP-only item in the BLOCKED). The JP-only list still needs JP: production, spending money, third-party systems of record, deleting data, external communications, where a private artefact is stored / who gets access, plus every infra `go` and every mockup approval.
 
 `skills/orchestrate/deliver.sh` registers a goal (a registry issue on GitHub) as `queued`; the supervisor starts the delivery lead (`delivery-lead`) of the next queued goal when a goal slot, memory and power allow, every earlier goal (registry `priority`, 1 first, then `order`, then issue number) is delivered, stopped or waiting on JP, and this host is eligible (VM first, the Mac after two ticks; `--host` pins). The two hosts race with a `**[supervisor] NOTE** claim:` comment on the registry issue, settled by `claim_winner`. `--now` launches one cycle at once (hand use). Registering a milestone or `#N` goal is JP's go (#410): the block records `go:true`, open in-scope tickets get `agent-go` (never Business-Intelligence; `source:sentry` only with `--include-sentry`), and each sync grants later arrivals. A `milestones:all` goal grants nothing without `--approve-all`. Keep-alive and completion belong to the supervisor, not to the agent.
 
@@ -116,7 +118,23 @@ gh project item-add <n> --owner Benjis-Plants --url <issue URL>               # 
 
 The issue's latest marker is the truth; the log is for diagnosing a stall. Stage logs the orchestrator writes are in `~/.claude/pipeline/state/run-<issue>-<agent>.log`, and its run log is `~/.claude/pipeline/runs.jsonl`.
 
-**Reporting it to JP.** Every status answer or progress report on pipeline work is the status card in CLAUDE.md ("Status answers"), one card per run, never a hand-rolled layout. Build it from `launcher.sh status <issue>` plus the issue's latest markers and PRs: STATUS from the latest marker and run state, MERGED TO STAGING from the PR, LIVE ON PROD only from a `verify-shipped.sh` exit 0 (`release-promotion` skill), TECHNICAL PROBLEM when the run was killed, exited, restarted or held unexpectedly. A technical problem with no self-heal ticket means the incident review is owed: run it (`pipeline-incident-review` skill) rather than only reporting it.
+**Reporting it to JP.** Every status answer or progress report on pipeline work is the status card below ("Status card"), one card per run, never a hand-rolled layout. Build it from `launcher.sh status <issue>` plus the issue's latest markers and PRs: STATUS from the latest marker and run state, MERGED TO STAGING from the PR, LIVE ON PROD only from a `verify-shipped.sh` exit 0 (`release-promotion` skill), TECHNICAL PROBLEM when the run was killed, exited, restarted or held unexpectedly. A technical problem with no self-heal ticket means the incident review is owed: run it (`pipeline-incident-review` skill) rather than only reporting it.
+
+## Status card
+
+**Status answers.** Whenever JP asks for status, an update or "where is X" on pipeline work, and for any status report or progress report you write on pipeline work (the end-of-run report of a headless run, or a report given after acting on JP's instruction), answer with this card, one per run, under 20 lines per card, plain language, no jargon (no marker names, PIDs or stage names). Build it from `launcher.sh status <issue>` plus the issue's latest markers and PRs, so it works however the run was started (manual, `/orchestrate`, supervisor dispatch). A question about several runs gets one card per run, never several tickets merged under one header. Never hand-roll a different layout. This is the one copy of the template: headless agents (orchestrator, delivery lead) read it here, `goal-lib.sh` `goal_card` composes it, and `hooks/brevity-stop.sh` exempts it up to the same 20-line cap.
+
+```
+<Ticket title> (<repo> #<issue>) — PR #<n> · release <version | none yet>
+STATUS:    <RUNNING | WAITING ON YOU | BLOCKED | HELD | STALLED, retrying | DEPLOYED | DONE>
+MERGED TO STAGING: <Yes | No | n/a>        LIVE ON PROD: <Yes — verify-shipped.sh exit 0 | No | n/a>
+WHAT'S UP: <one sentence, layman's terms>
+NEEDED FROM YOU: <bulleted list, e.g. "staging review is ready", "missing: A, B, C"; "Nothing" if none>
+TECHNICAL PROBLEM: <No | Yes — one line: run killed / stopped unexpectedly / restarted, and why>
+SELF-HEAL TICKETS: <owner/repo #n (3-5 word description) — open/queued/fixed, one line each; if a technical problem happened and no ticket exists, say so and that the diagnostician → adjudicator run is owed>
+```
+
+A technical problem (run killed, exited, restarted, held unexpectedly) means the diagnostician → adjudicator flow is owed (`pipeline-incident-review` skill): launch it, don't just report it. Never trigger it silently into filing — the verdict card still goes to JP first.
 
 ## Blocked ticket while JP is in the session
 
@@ -129,11 +147,11 @@ In an interactive session on the ops tool, the sales tool or jpmoya/claude-agent
    Resolves: <URL of the BLOCKED comment>
    <the ruling, why in two or three lines, and exactly what the next agent must do>
    ```
-   It resumes a code-track BLOCKED, the TEST DEFECT cap or the loop cap (one round per decision), and a staging-only infra planner/operator BLOCKED. It never resumes AWAITING GO, a mockup gate, a prod infra BLOCKED or anything JP-only.
+   It resumes a code-track BLOCKED, the TEST DEFECT cap or the loop cap (one round per decision), and an infra-planner/operator BLOCKED only on a ticket whose body carries the line `Scope: staging-only` (no prod step in the plan, no JP-only item in the BLOCKED). It never resumes AWAITING GO, a mockup gate, a prod infra BLOCKED or anything JP-only.
 3. Relaunch with `launcher.sh <repo-path> <issue>` (this also clears a supervisor hold).
 4. About 2 minutes later, check `launcher.sh status <issue>` and confirm the run is still alive. A launch message is not proof.
 
-On jpmoya/claude-agents there is no orchestrator to relaunch: the session resolves the blocked ticket directly, because it is the implementer. A brief or launch instruction never replaces the DECISION comment. JP-only items still go to JP.
+On jpmoya/claude-agents there is no orchestrator to relaunch: the session resolves the blocked ticket directly, because it is the implementer. A brief or launch instruction never replaces the DECISION comment. JP-only items still go to JP. Never end a turn while a ticket you were told to push is blocked on something you could decide, and never say "nothing needed from you" while a blocked chain has no owner (cause: the ops tech-app feedback chain sat blocked ~10h on 2026-11-02/03 because nothing could post the decision).
 
 ## Host cannot run agents (#837)
 

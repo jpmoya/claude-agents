@@ -62,30 +62,31 @@ test_198_ac1_readme_no_launcher_for_pm_yet() {
   fi
 }
 
-# ---- AC2: CLAUDE.md ----------------------------------------------------------------------------
+# ---- AC2: the **Delivery lead.** paragraph (moved from CLAUDE.md to the orchestrate skill's deliver.sh section, 2026-12-06)
+DLPARA_198="$SKILL_198"
 test_198_ac2_claude_md_names_deliver_sh() {
-  local p; p=$(d198_para "$CLAUDE_198")
+  local p; p=$(d198_para "$DLPARA_198")
   assert_ne "$p" "" "delivery-lead paragraph exists" || return 1
   assert_contains "$p" 'skills/orchestrate/deliver.sh' "AC2: full deliver.sh path" || return 1
   assert_contains "$p" 'supervisor keeps' "AC2: 'supervisor keeps' (it alive)" || return 1
 }
 test_198_ac2_claude_md_supervisor_stops_at_completion() {
-  local p hit; p=$(d198_para "$CLAUDE_198")
+  local p hit; p=$(d198_para "$DLPARA_198")
   # one sentence: the supervisor ... stops ... at completion
   hit=$(d198_sentence_with "$p" '(^|[^a-z])supervisor([^a-z]|$)' 'stops?([^a-z]|$)' 'complet')
-  assert_ne "$hit" "" "CLAUDE.md: one sentence must say the supervisor stops the lead at completion" || return 1
+  assert_ne "$hit" "" "orchestrate SKILL.md: one sentence must say the supervisor stops the lead at completion" || return 1
   # one sentence: dispatched via deliver.sh and bound to a goal
   hit=$(d198_sentence_with "$p" 'skills/orchestrate/deliver\.sh' '(^|[^a-z])goal([^a-z]|$)')
-  assert_ne "$hit" "" "CLAUDE.md: one sentence must say it is dispatched with deliver.sh bound to a goal"
+  assert_ne "$hit" "" "orchestrate SKILL.md: one sentence must say it is dispatched with deliver.sh bound to a goal"
 }
 test_198_ac2_claude_md_agents_never_create_relaunchers() {
-  local p hit; p=$(d198_para "$CLAUDE_198")
+  local p hit; p=$(d198_para "$DLPARA_198")
   # one sentence: negation, then launchd/cron/loop, then relaunchers; and launchd and cron both named in it
   hit=$(d198_sentence_with "$p" '(never|do not|must not)[^.]*(launchd|cron|loop)[^.]*relaunch' 'launchd' 'cron')
-  assert_ne "$hit" "" "CLAUDE.md: one sentence must say agents never create launchd/cron/loop relaunchers"
+  assert_ne "$hit" "" "orchestrate SKILL.md: one sentence must say agents never create launchd/cron/loop relaunchers"
 }
 test_198_claude_md_no_stale_start_by_brief() {
-  local p; p=$(d198_para "$CLAUDE_198")
+  local p; p=$(d198_para "$DLPARA_198")
   assert_not_contains "$p" 'JP starts it with a brief' "stale hand-start sentence removed"
 }
 
