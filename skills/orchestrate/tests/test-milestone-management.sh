@@ -55,9 +55,9 @@ test_ms188_ac5_deployer_byte_unchanged() {
 # Docs (ticket "Docs" section): CLAUDE.md and README cite planning milestones and the child tickets.
 test_ms188_docs_claude_md_planning_vs_shipped() {
   local sec s
-  sec=$(awk '/^[*][*]Exception — releases/{on=1} on{print} on&&/^## /{exit}' "$ROOT_188/CLAUDE.md")
+  sec=$(awk '/^[*][*]Exception — releases/{on=1} on{print} on&&/^## /{exit}' "$ROOT_188/skills/release-promotion/SKILL.md")   # moved from CLAUDE.md
   for s in 'write-once' 'never hand-edit' 'planning milestone' 'PM-owned'; do
-    assert_contains "$sec" "$s" "CLAUDE.md releases paragraph" || return 1
+    assert_contains "$sec" "$s" "release-promotion skill releases paragraph" || return 1
   done
 }
 test_ms188_docs_readme_cites_children() {

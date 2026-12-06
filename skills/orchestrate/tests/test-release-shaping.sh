@@ -44,8 +44,9 @@ test_rs_ac3_helper_fails_when_literal_absent() {
 
 # #215: CLAUDE.md tells sessions to run the bump script, never to choose a version.
 test_rs_215_claude_md_bump_script() {
-  grep -qF 'bump-version.sh' "$ROOT_RS/CLAUDE.md" && grep -qF 'never choose a version' "$ROOT_RS/CLAUDE.md" \
-    || { fail "CLAUDE.md: missing bump-version.sh / never choose a version"; return 1; }
+  local f="$ROOT_RS/skills/release-promotion/SKILL.md"   # moved from CLAUDE.md
+  grep -qF 'bump-version.sh' "$f" && grep -qF 'never choose a version' "$f" \
+    || { fail "release-promotion skill: missing bump-version.sh / never choose a version"; return 1; }
 }
 
 echo "-- release shaping (issue #189)"

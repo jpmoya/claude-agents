@@ -4,7 +4,7 @@
 # file under agents/, hooks/, skills/ changed) are diff properties, checked in review, not here.
 
 HERE_RC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-CLAUDE_RC="$(cd "$HERE_RC/../../.." && pwd)/CLAUDE.md"
+CLAUDE_RC="$(cd "$HERE_RC/../../.." && pwd)/skills/release-promotion/SKILL.md"   # the releases paragraph moved here from CLAUDE.md
 
 RC_SENTENCE='Post-release bookkeeping — closing the issues a release shipped (with a comment naming the version) and deleting the merged `release/*` branch — is owned by the app repos'"'"' release automation (`close-shipped-issues.sh`, run by `post-release-cleanup.yml` after a green prod deploy); agents and JP do not do it by hand.'
 
@@ -17,7 +17,7 @@ test_rc_ac1_sentence_verbatim_after_stamp_sentence_in_releases_paragraph() {
 }
 
 test_rc_ac2_close_shipped_issues_named_on_exactly_one_line() {
-  assert_eq "$(grep -c 'close-shipped-issues.sh' "$CLAUDE_RC")" "1" "AC2: close-shipped-issues.sh appears on exactly one CLAUDE.md line"
+  assert_eq "$(grep -c 'close-shipped-issues.sh' "$CLAUDE_RC")" "1" "AC2: close-shipped-issues.sh appears on exactly one line of the release-promotion skill"
 }
 
 run_test test_rc_ac1_sentence_verbatim_after_stamp_sentence_in_releases_paragraph

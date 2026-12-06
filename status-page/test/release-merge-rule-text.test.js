@@ -15,6 +15,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const claudeMd = read('CLAUDE.md');
 const deliveryLead = read('agents/delivery-lead.md');
+// The two exception paragraphs moved from CLAUDE.md to the release-promotion skill; CLAUDE.md keeps the JP-only gates (AC1).
+const releaseSkill = read('skills/release-promotion/SKILL.md');
 
 const QUOTE_1 = 'the whole point of continuous deployment is not to wait for my staging approval';
 const QUOTE_2 =
@@ -26,6 +28,7 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
     ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
+    ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s contains quote 1 verbatim', (_n, get) => {
     expect(get()).toContain(QUOTE_1);
   });
@@ -33,6 +36,7 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
     ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
+    ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s contains quote 2 verbatim', (_n, get) => {
     expect(get()).toContain(QUOTE_2);
   });
@@ -40,6 +44,7 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
     ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
+    ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s says releases NOT on the risky list merge to main without JP', (_n, get) => {
     // Positive polarity only: "not on the risky list" + "merges to main without JP",
     // and no sentence that makes such merges need JP.
@@ -54,6 +59,7 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
     ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
+    ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s says risky-list changes stay JP-only and points at release-routing.txt as the source of truth (#825)', (_n, get) => {
     const ok = sentences(get()).some(
       (x) => /on the risky list/i.test(x) && !/not on the risky list/i.test(x) && /release-routing\.txt/.test(x) && /stays? (fully )?JP-only/i.test(x),
@@ -64,6 +70,7 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
     ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
+    ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s keeps a prod `go` JP has not given JP-only, in the same paragraph as the decision', (_n, get) => {
     const para = get().split(/\n+/).find((l) => l.includes(QUOTE_2));
     expect(para, 'paragraph containing quote 2').toBeDefined();
@@ -137,9 +144,9 @@ describe('#279: docs describe live continuous deployment, not manual production 
     expect(orchestrator).not.toMatch(/production promotion \(`staging` → `main`\) pending JP's review/);
   });
 
-  it('CLAUDE.md promotion-PR and releases exceptions are stated as fallbacks', () => {
-    const promo = claudeMd.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
-    const rel = claudeMd.split('\n').find((l) => l.startsWith('**Exception — releases**'));
+  it('release-promotion skill: promotion-PR and releases exceptions are stated as fallbacks', () => {
+    const promo = releaseSkill.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
+    const rel = releaseSkill.split('\n').find((l) => l.startsWith('**Exception — releases**'));
     for (const para of [promo, rel]) {
       expect(para).toMatch(/fallback/i);
       expect(para).toMatch(/AUTO_PROMOTE_ENABLED/);
@@ -162,9 +169,9 @@ describe('#222: auto-release workflow wording (direct-route changes)', () => {
   const deployer = read('agents/deployer.md');
   const orchestrator = read('agents/orchestrator.md');
   const pm = read('agents/product-manager.md');
-  const promo = claudeMd.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
+  const promo = releaseSkill.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
 
-  it('CLAUDE.md promotion exception names the kill-switched auto-release workflow and release/auto-* PRs', () => {
+  it('release-promotion skill: promotion exception names the kill-switched auto-release workflow and release/auto-* PRs', () => {
     expect(promo).toMatch(/kill-switched auto-release workflow/);
     expect(promo).toContain('release/auto-');
     expect(promo).toMatch(/agents (still )?never merge to `main` themselves/);
@@ -212,8 +219,8 @@ describe('#107: production migrations are applied before promotion, not by it', 
 });
 
 describe('#215: sessions run the automatic bump script instead of choosing a version', () => {
-  const rel = claudeMd.split('\n').find((l) => l.startsWith('**Exception — releases**'));
-  const promo = claudeMd.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
+  const rel = releaseSkill.split('\n').find((l) => l.startsWith('**Exception — releases**'));
+  const promo = releaseSkill.split('\n').find((l) => l.startsWith('**Exception — promotion PRs'));
 
   it('both exceptions say to run bump-version.sh and never choose a version', () => {
     for (const para of [promo, rel]) {

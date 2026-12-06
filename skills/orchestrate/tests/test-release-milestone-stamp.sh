@@ -35,13 +35,13 @@ test_rm_ac2_deployer_milestone_check() {
   rm_has "$ROOT_RM/agents/deployer.md" 'Milestone: <staging stamped | already staging | already vX.Y.Z, left alone | n/a — no staging milestone in this repo>' || return 1
 }
 
-# AC3: promotion rule sits in the "Exception — releases" paragraph of CLAUDE.md.
+# AC3: promotion rule sits in the "Exception — releases" paragraph (moved from CLAUDE.md to the release-promotion skill).
 test_rm_ac3_claude_md_promotion_rule() {
   local sec s
-  sec=$(rm_section "$ROOT_RM/CLAUDE.md" '^[*][*]Exception — releases')
-  assert_ne "$sec" "" "CLAUDE.md: Exception — releases paragraph not found" || return 1
+  sec=$(rm_section "$ROOT_RM/skills/release-promotion/SKILL.md" '^[*][*]Exception — releases')
+  assert_ne "$sec" "" "release-promotion skill: Exception — releases paragraph not found" || return 1
   for s in 'package.json' 'version bump' 'vX.Y.Z' 'stamp-release' 'write-once' 'never hand-edit'; do
-    assert_contains "$sec" "$s" "CLAUDE.md releases paragraph" || return 1
+    assert_contains "$sec" "$s" "release-promotion skill releases paragraph" || return 1
   done
 }
 

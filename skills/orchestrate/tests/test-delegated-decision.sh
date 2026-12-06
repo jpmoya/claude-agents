@@ -400,7 +400,8 @@ test_dd_ac18_project_manager_sections_and_untouched_parts_byte_identical() {
   # re-pinned for #106 (tail hash: project-manager.md line 104 only)
   # re-pinned for #168 (promotion-PR exception, §1 only) and #192 (delivery-lead.md: name, intro sentence, DECISION marker spelling)
   # re-pinned 2026-10-31 (JP rule: duplicate check before every ticket; §1 plan-shape sentence only)
-  assert_eq "$head" "4cafec249b97df8032268aee2c3140f54eb21ec28d598bfac0c4f07a3c1bd0ab" "AC18: frontmatter + section 1 (re-pinned for #434 after #437; earlier #117, JP-only paragraph Slack carve-out only)" || return 1
+  # re-pinned 2026-12-06 (CLAUDE.md slimming: promotion-PR exception pointers in §1, Approval and §7b now name skills/release-promotion/SKILL.md; both pins were already stale on main)
+  assert_eq "$head" "0461b02e8a36a979036f7d739df45e21a2c94d1b354f96dd701882c7c7b431ba" "AC18: frontmatter + section 1 (re-pinned for #434 after #437; earlier #117, JP-only paragraph Slack carve-out only)" || return 1
   # re-pinned for #311 PR: head hash set to origin/main's current delivery-lead.md (#335 changed §1); #311 itself does not touch delivery-lead.md
   # re-pinned for #198 (§3 pacing sentence and §4 headless line) and #192 (status-card sentence rename only)
   # re-pinned for #236 (§5 deployer-merged-no-marker row narrowed; no no-decision relaunch for a deployer BLOCKED)
@@ -408,7 +409,7 @@ test_dd_ac18_project_manager_sections_and_untouched_parts_byte_identical() {
   # re-pinned for #627 (§4 idle-file rule: lead touches goal-<id>.idle when only waiting on JP)
   # re-pinned for #678 (§3 cross-repo goals line only: the note that a triaged Sentry bug gets its agent-go from the supervisor's intake gate)
   # re-pinned 2026-11-16 (JP rule: done means on prod; new section 7b + the section 8 report split MERGED TO STAGING / LIVE ON PROD)
-  assert_eq "$tail" "e1845c1b6a9cf25e975f021bf47e6230172ab3a375e410743a7feb21f5bba8c7" "AC18: sections 3-8 (re-pinned for #678 after #442 / GOAL_SERIAL #554; earlier #198 + #192, rename only; #236 playbook row; #332 run-state path)" || return 1
+  assert_eq "$tail" "ceba8240c4840fe41232784b6786faf581596c50a5b5c73d2fc4e9bd4648a8db" "AC18: sections 3-8 (re-pinned for #678 after #442 / GOAL_SERIAL #554; earlier #198 + #192, rename only; #236 playbook row; #332 run-state path)" || return 1
 }
 
 # ---------------------------------------------------------------------------------------- AC19-AC20 docs

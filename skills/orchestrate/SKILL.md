@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Launch the pipeline orchestrator for a GitHub issue as a detached headless process, or check/stop a running one. Use whenever JP asks to run, drive, resume, or check on the pipeline for an issue ("orchestrate #547", "run the pipeline on 547", "where is 547 at"). Never dispatch the orchestrator with the Agent tool — a subagent dies when this session compacts or exits.
+description: Launch the pipeline orchestrator for a GitHub issue as a detached headless process, or check/stop a running one. Use whenever JP asks to run, drive, resume, or check on the pipeline for an issue ("orchestrate #547", "run the pipeline on 547", "where is 547 at"), asks for status on pipeline work, when a pipeline ticket is BLOCKED and needs a delivery-lead decision, or when registering or managing a delivery goal (deliver.sh). Never dispatch the orchestrator with the Agent tool — a subagent dies when this session compacts or exits.
 ---
 
 # Orchestrate (headless)
@@ -115,6 +115,25 @@ gh project item-add <n> --owner Benjis-Plants --url <issue URL>               # 
 ```
 
 The issue's latest marker is the truth; the log is for diagnosing a stall. Stage logs the orchestrator writes are in `~/.claude/pipeline/state/run-<issue>-<agent>.log`, and its run log is `~/.claude/pipeline/runs.jsonl`.
+
+**Reporting it to JP.** Every status answer or progress report on pipeline work is the status card in CLAUDE.md ("Status answers"), one card per run, never a hand-rolled layout. Build it from `launcher.sh status <issue>` plus the issue's latest markers and PRs: STATUS from the latest marker and run state, MERGED TO STAGING from the PR, LIVE ON PROD only from a `verify-shipped.sh` exit 0 (`release-promotion` skill), TECHNICAL PROBLEM when the run was killed, exited, restarted or held unexpectedly. A technical problem with no self-heal ticket means the incident review is owed: run it (`pipeline-incident-review` skill) rather than only reporting it.
+
+## Blocked ticket while JP is in the session
+
+In an interactive session on the ops tool, the sales tool or jpmoya/claude-agents (and in sessions with no git checkout), the session is the delivery lead for blocked pipeline tickets; `hooks/blocked-chain-stop.sh` stops the turn from ending otherwise. When a ticket is BLOCKED, or a run exits on a block, and the block is not on the JP-only list:
+
+1. Read the BLOCKED comment and decide the technical question yourself (`agents/delivery-lead.md` §1–2 and §5 are the playbook).
+2. Post the decision on the ticket, exactly this form, since the orchestrator validates it on form alone:
+   ```
+   **[delivery-lead] DECISION**
+   Resolves: <URL of the BLOCKED comment>
+   <the ruling, why in two or three lines, and exactly what the next agent must do>
+   ```
+   It resumes a code-track BLOCKED, the TEST DEFECT cap or the loop cap (one round per decision), and a staging-only infra planner/operator BLOCKED. It never resumes AWAITING GO, a mockup gate, a prod infra BLOCKED or anything JP-only.
+3. Relaunch with `launcher.sh <repo-path> <issue>` (this also clears a supervisor hold).
+4. About 2 minutes later, check `launcher.sh status <issue>` and confirm the run is still alive. A launch message is not proof.
+
+On jpmoya/claude-agents there is no orchestrator to relaunch: the session resolves the blocked ticket directly, because it is the implementer. A brief or launch instruction never replaces the DECISION comment. JP-only items still go to JP.
 
 ## Host cannot run agents (#837)
 
