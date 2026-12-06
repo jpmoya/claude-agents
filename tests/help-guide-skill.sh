@@ -19,7 +19,7 @@ chk "$skill" 'app/e2e/help-shots/manifest.ts'
 chk "$skill" 'src/lib/help/realGuides.test.ts'
 chk "$skill" 'app/tests/lib/help-corpus.test.ts'
 chk "$skill" 'docs/HELP_GUIDES.md'
-chk "$skill" 'Scribe'
+chk "$skill" 'Never create, edit or delete Scribe video records.'
 chk "$skill" 'alt text'
 chk "$skill" 'never production data'
 chk "$skill" 'Help: no change — '
@@ -34,6 +34,12 @@ chk "$rev" 'help-guide-writing'
 
 # Reviewer: HIGH (FAIL) for a missing guide update, MEDIUM for writing-rule breaks, still read-only.
 chk "$rev" '**HIGH — help guides:**'
+# The rule itself (same line as the heading) must FAIL the PR, not only be filed at HIGH.
+hl=$(grep -F -- '**HIGH — help guides:**' "$rev" | head -1)
+case "$hl" in
+  *'FAIL the PR (finding at HIGH)'*'neither updates the affected guide nor carries a justified `Help: no change — <reason>`'*) ;;
+  *) echo "code-reviewer HIGH help-guides rule does not FAIL the PR"; fail=1 ;;
+esac
 chk "$rev" 'Help: no change — <reason>'
 chk "$rev" '**MEDIUM — help guide writing:**'
 chk "$rev" 'You never edit code.'
