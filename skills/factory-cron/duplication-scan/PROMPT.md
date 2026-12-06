@@ -113,9 +113,10 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
      `Benjis-Plants/benjis-sales-tool`, use `--project Benjis-Plants/18`; for any other `{{REPO}}`
      value, use `--none` instead.
    - Then run
-     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> <--project flag chosen above>`
-     to add `agent-go` (standalone tickets always get it — launch permission only, no JP-only gate
-     is touched by this).
+     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> <--project flag chosen above> --no-go "unattended factory-cron finding — needs human triage before any code work starts"`.
+     **Do not grant `agent-go`** for a finding from this job: unlike a human-reported ticket, no
+     one has confirmed this interaction is real yet, and this job's whole mandate (see the top of
+     this file) is to flag, never to authorize code work.
 
 ## 5. Always finish with
 
