@@ -34,3 +34,9 @@ time, `mark-done` reusing it) is worth doing if this starts missing PRs in pract
 
 To add a repo: point a new scheduled task at `PROMPT.md` with `{{REPO}}` filled in; `scan.sh` needs
 no change.
+
+## collateral-damage/ (job #3)
+
+`scan.sh`/`PROMPT.md` flag cross-PR interaction bugs — two or more PRs merged in the same window
+that, combined, break an acceptance criterion neither PR's diff alone would have — never a single
+PR's own correctness, which code-reviewer already checks at merge time.
