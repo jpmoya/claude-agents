@@ -183,8 +183,12 @@ breaks something, skip it rather than guess.
      Intake: project=none
      ```
      plus the `Dup-check:` line from step 6.1 when one applies.
+   - Then choose the `--project` flag based on which repo this run is for: if `{{REPO}}` is
+     `Benjis-Plants/benjis-ops-tool`, use `--project Benjis-Plants/7`; if `{{REPO}}` is
+     `Benjis-Plants/benjis-sales-tool`, use `--project Benjis-Plants/18`; for any other `{{REPO}}`
+     value, use `--none` instead.
    - Then run
-     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> --none --no-go "unattended factory-cron finding — needs human triage before any code work starts"`.
+     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> <--project flag chosen above> --no-go "unattended factory-cron finding — needs human triage before any code work starts"`.
      **Do not grant `agent-go`** for a finding from this job: unlike a human-reported ticket, no
      one has confirmed this interaction is real yet, and this job's whole mandate (see the top of
      this file) is to flag, never to authorize code work.

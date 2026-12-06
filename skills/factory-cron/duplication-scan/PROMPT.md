@@ -108,8 +108,12 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
      Intake: project=none
      ```
      plus the `Dup-check:` line from step 4.1 when one applies.
+   - Then choose the `--project` flag based on which repo this run is for: if `{{REPO}}` is
+     `Benjis-Plants/benjis-ops-tool`, use `--project Benjis-Plants/7`; if `{{REPO}}` is
+     `Benjis-Plants/benjis-sales-tool`, use `--project Benjis-Plants/18`; for any other `{{REPO}}`
+     value, use `--none` instead.
    - Then run
-     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> --none`
+     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> <--project flag chosen above>`
      to add `agent-go` (standalone tickets always get it — launch permission only, no JP-only gate
      is touched by this).
 
