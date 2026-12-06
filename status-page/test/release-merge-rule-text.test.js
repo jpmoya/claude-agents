@@ -159,6 +159,8 @@ describe('#279: docs describe live continuous deployment, not manual production 
     );
     expect(claudeMd).toContain('Fetch `origin/main` before quoting a repo doc, and read recent `release/auto-*` PRs before describing the release flow.');
     expect(claudeMd).toMatch(/risky list[^\n]*release-routing\.txt/);
+    expect(claudeMd).toMatch(/production `go`/);
+    expect(claudeMd).toContain('load the `release-promotion` skill');
     expect(releaseSkill).toContain('read recent `release/auto-*` PRs on `main` before describing the release flow; local checkouts go stale.');
   });
 
