@@ -44,7 +44,7 @@ now_iso() {
 state_file="$STATE_DIR/${REPO//\//-}.json"
 
 since() {
-  if [ -f "$state_file" ]; then
+  if [ -f "$state_file" ] && [ "$(jq -r '.last_scan_at // empty' "$state_file")" != "" ]; then
     jq -r '.last_scan_at' "$state_file"
   elif [ -n "${DUP_SCAN_NOW:-}" ]; then
     jq -rn --argjson n "$DUP_SCAN_NOW" '($n-86400)|todate'
@@ -59,8 +59,14 @@ case "$CMD" in
     ;;
   diffs)
     s=$(since)
-    gh pr list --repo "$REPO" --state merged --search "merged:>=$s" \
-      --json number,title,mergedAt,url,author,headRefName --limit 100
+    limit=500
+    out=$(gh pr list --repo "$REPO" --state merged --search "merged:>=$s" \
+      --json number,title,mergedAt,url,author,headRefName --limit "$limit") || exit $?
+    count=$(jq 'length' <<<"$out")
+    if [ "$count" -eq "$limit" ]; then
+      echo "scan.sh: WARNING: $REPO returned exactly $limit merged PRs since $s — the list may be truncated; some PRs could be skipped by this scan." >&2
+    fi
+    echo "$out"
     ;;
   mark-done)
     mkdir -p "$STATE_DIR"

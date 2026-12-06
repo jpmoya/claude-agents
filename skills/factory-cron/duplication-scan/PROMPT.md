@@ -28,11 +28,17 @@ A diff alone can't tell you whether "this logic already has a shared helper else
 the surrounding codebase. In a scratch directory:
 
 ```
-git clone --depth 1 --branch staging https://github.com/{{REPO}} <scratch-dir>
+gh repo clone {{REPO}} <scratch-dir> -- --depth 1 --branch staging
 ```
 
-(both tracked repos are staging-model; `staging` is the right base to compare new merges against).
-This does not spend the shared GitHub REST/search budget — it's a git fetch, not an API call.
+Use `gh repo clone`, not `git clone` — both tracked repos are private, and `gh` carries your existing
+GitHub auth so the clone doesn't hang on a credential prompt. `staging` is the right base to compare
+new merges against (both tracked repos are staging-model). This does not spend the shared GitHub
+REST/search budget — it's a git fetch, not an API call.
+
+If the clone fails (network, auth, branch not found), stop this run without running `mark-done` —
+treat it the same as the step-1 failure case, so the next run retries this window instead of
+silently skipping PRs you never actually reviewed.
 
 From that clone, read:
 - `CLAUDE.md` (repo root)
@@ -74,9 +80,11 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
    ```
    ~/.claude/skills/orchestrate/find-duplicates.sh {{REPO}} "<title>" "<key words>"
    ```
-   Judge by what it prints, not just its exit code (exit 1 means at least one STRONG match exists,
-   but exit 0 can still print POSSIBLE candidates worth reading; exit 2/3 means the search itself
-   failed, not that there are no candidates):
+   Judge by what it prints, not just its exit code (exit 1 means at least one STRONG match exists;
+   exit 0 means no STRONG match, but can still print POSSIBLE candidates worth reading; exit 2 means
+   the call itself was malformed — a bug in this prompt's own usage, not a signal about duplicates,
+   so stop this finding and skip it rather than guess; exit 3 means every search failed, e.g. offline
+   or rate-limited):
    - **At least one printed candidate (STRONG or POSSIBLE) actually covers this finding** (an open
      ticket about the same reintroduced/duplicated pattern — a closed ticket that already "fixed"
      it and this PR brought it back does **not** count as covering it) → comment on that ticket
@@ -86,10 +94,10 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
      file a new ticket (next step). Include a `Dup-check:` line in the body **only when at least one
      candidate was printed**: `Dup-check: reviewed #A, #B — differs because <reason>`. When nothing
      was printed, omit the `Dup-check:` line entirely.
-   - **Exit 2 or 3 (search unavailable — offline or rate-limited)** → do not file this finding.
-     Skip it; there's no human here to confirm it isn't a duplicate, and the next run will see the
-     same PR again if it's still unaddressed (state only advances past PRs you actually reviewed
-     via `mark-done`, see step 5).
+   - **Exit 2 (bad usage) or exit 3 (search unavailable)** → do not file this finding. Skip it;
+     there's no human here to confirm it isn't a duplicate, and the next run will see the same PR
+     again if it's still unaddressed (state only advances past PRs you actually reviewed via
+     `mark-done`, see step 5).
 
 2. **File it through product-manager**, same path a human-reported ticket takes
    (`skills/ticket-intake/SKILL.md`), with no human available to answer the project question:
