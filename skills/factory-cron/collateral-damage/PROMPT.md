@@ -22,6 +22,11 @@ It is **not** a second code review of any single PR. Do **not** flag:
 
 - If this command **exits non-zero** (gh/API failure), stop immediately. Do **not** run
   `mark-done` — the next run should retry the same window rather than silently skip it.
+- **If it printed a `scan.sh: WARNING: ... truncated` line on stderr** (the window hit the
+  500-PR cap), stop here too, without running `mark-done`. `gh pr list` returns newest first, so
+  a capped result silently drops the *oldest* PRs in the window — marking done would advance past
+  them forever. This should be rare for these two repos' merge volume; if it recurs, it needs a
+  narrower window, not a repeated silent skip.
 - If it prints `[]` (no merged PRs since the last scan), run
   `~/.claude/skills/factory-cron/collateral-damage/scan.sh {{REPO}} mark-done` and stop. Nothing
   to review.
@@ -47,9 +52,9 @@ only one):
    `Closes #N`, `Fixes #N`, or `Resolves #N` (and simple tense/plural variants). Seen in practice
    mid-body (`Closes #3131 — Complaints by email...`), at the end of a sentence
    (`...Closes #1862.`), and with a trailing description (`Closes #1875 (proposal preparers...)`).
-3. **`Refs #N`** in the body — use only as a fallback when neither of the above resolved a number.
 
-Take the **union** of whatever numbers 1–3 resolve, deduplicated. **Never** take a bare `#N` with
+Take the **union** of whatever numbers 1 and 2 resolve, deduplicated. **Only if neither resolves
+any number**, fall back to **`Refs #N`** in the body. **Never** take a bare `#N` with
 no keyword, and **never** parse the PR `title` — titles carry unrelated issue mentions too (e.g. a
 title like "Fix #697/#707 guard trips..." names issues the PR's branch/body don't actually close,
 and bodies routinely mention unrelated issues via `Parent #N`, `Merge-gated on #N`, or a
@@ -158,10 +163,14 @@ breaks something, skip it rather than guess.
      file a new ticket (next step). Include a `Dup-check:` line in the body **only when at least
      one candidate was printed**: `Dup-check: reviewed #A, #B — differs because <reason>`. When
      nothing was printed, omit the `Dup-check:` line entirely.
-   - **Exit 2 (bad usage) or exit 3 (search unavailable)** → do not file this finding. Skip it;
-     there's no human here to confirm it isn't a duplicate, and the next run will see the same
-     PRs again if the finding is still unaddressed (state only advances past PRs you actually
-     reviewed via `mark-done`, see step 7).
+   - **Exit 2 (bad usage)** → do not file this finding. Skip it; this is a bug in this prompt's
+     own call, not a signal about duplicates — fine to let `mark-done` proceed as usual at the
+     end, since re-running later with the same (broken) call would hit the same bug again anyway.
+   - **Exit 3 (search unavailable — e.g. offline or rate-limited)** → do not file this finding,
+     **and treat this whole run like the step-1/step-4 failure cases: stop now, do not run
+     `mark-done`.** Unlike exit 2, this is a transient outage — the next run, retrying the same
+     window, has a real chance of the search actually working and catching the duplicate. Marking
+     done here would silently and permanently drop a genuine finding instead of just retrying it.
 
 2. **File it through product-manager**, same path a human-reported ticket takes
    (`skills/ticket-intake/SKILL.md`), with no human available to answer the project question:
@@ -175,9 +184,10 @@ breaks something, skip it rather than guess.
      ```
      plus the `Dup-check:` line from step 6.1 when one applies.
    - Then run
-     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> --none`
-     to add `agent-go` (standalone tickets always get it — launch permission only, no JP-only gate
-     is touched by this).
+     `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> --none --no-go "unattended factory-cron finding — needs human triage before any code work starts"`.
+     **Do not grant `agent-go`** for a finding from this job: unlike a human-reported ticket, no
+     one has confirmed this interaction is real yet, and this job's whole mandate (see the top of
+     this file) is to flag, never to authorize code work.
 
 ## 7. Always finish with
 
@@ -185,8 +195,9 @@ breaks something, skip it rather than guess.
 ~/.claude/skills/factory-cron/collateral-damage/scan.sh {{REPO}} mark-done
 ```
 
-whether or not anything was found — except two cases where you must **not** run `mark-done`: the
-step-1 `gh`-failure case, and the step-4 clone-failure case. Both mean this run judged nothing (or
-judged blind), so the next run must retry the same window instead of silently skipping it. Keep
-this run tight: one `merged` call, diffs/issue-views only for PRs that actually overlap, no
-retries, no polling.
+whether or not anything was found — except four cases where you must **not** run `mark-done`: the
+step-1 `gh`-failure case, the step-1 truncation-warning case, the step-4 clone-failure case, and
+the step-6.1 dup-check-exit-3 case. Each means this run judged nothing, judged blind, or risked
+dropping a real finding, so the next run must retry the same window instead of silently skipping
+it. Keep this run tight: one `merged` call, diffs/issue-views only for PRs that actually overlap,
+no retries, no polling.
