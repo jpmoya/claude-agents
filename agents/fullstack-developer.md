@@ -57,7 +57,7 @@ On repos whose PR template has a `## User-facing change` section (Benji's ops to
 
 ## Help guides (repos with a user-guide folder)
 
-When the repo has a user-guide folder (ops tool `docs/user-guide/`, sales tool `app/docs/user-guide/`) and the PR's `User-facing change` is a sentence, not `none` (and `Announce:` is not `when-enabled`), read the `help-guide-writing` skill (see **Skills**) and update the affected guide in the same PR, screenshots included, then run the repo's guide guard tests. If no guide needs to change, put one line under the PR's `## Help guides` section instead: `Help: no change — <reason>` (10+ characters, a real reason). The code-reviewer fails a PR that has neither.
+When the repo has a user-guide folder (ops tool `docs/user-guide/`, sales tool `app/docs/user-guide/`) and the PR's `User-facing change` is a sentence, not `none` (and `Announce:` is not `when-enabled`, and the PR's base is `staging`, not `main`), read the `help-guide-writing` skill (see **Skills**) and update the affected guide in the same PR, screenshots included, then run the repo's guide guard tests. If no guide needs to change, put one line under the PR's `## Help guides` section instead: `Help: no change — <reason>` (10+ characters, a real reason). The code-reviewer fails a PR that has neither.
 
 ## Guardrails
 

@@ -12,7 +12,7 @@ Staff read the guides at `/help`, and the help assistant answers from the same f
 All of these are true:
 - the repo has a user-guide folder (ops tool `docs/user-guide/`, sales tool `app/docs/user-guide/`; other repos: skip this skill);
 - the PR's `## User-facing change` is a sentence, not `none`;
-- the PR's `Announce:` is not `when-enabled` and the branch is not `release/auto-*` (both repos' checks exempt these).
+- the PR's base is `staging` (not `main`), its `Announce:` is not `when-enabled` and its branch is not `release/auto-*` (both repos' checks exempt these).
 
 Then update the affected guide in the same PR, or put one line under the PR's `## Help guides` section: `Help: no change — <reason, 10+ characters>` (e.g. `Help: no change — fixes a crash, the steps in the guide are unchanged`). The repo's check only warns; the code-reviewer fails the PR.
 
@@ -64,7 +64,7 @@ Never create, edit or delete Scribe video records. Videos are database rows that
 
 Run the repo's guide guard tests and read the output:
 - Ops: `npx vitest run src/lib/help/` (includes `src/lib/help/realGuides.test.ts` and `helpShots.test.ts`)
-- Sales: `cd app && npx vitest run tests/lib/help-corpus.test.ts tests/lib/help-shots/`
+- Sales: `cd app && npx vitest run tests/lib/help` (includes `app/tests/lib/help-corpus.test.ts`, `help-guide-images.test.ts` and `help-shots/`)
 
 ## Example
 

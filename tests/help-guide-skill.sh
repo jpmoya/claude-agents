@@ -38,4 +38,10 @@ chk "$rev" 'Help: no change — <reason>'
 chk "$rev" '**MEDIUM — help guide writing:**'
 chk "$rev" 'You never edit code.'
 
+# Same exemptions as the app repos' checks (PRs into main, release/auto-*), and the full sales guard set.
+chk "$rev" 'base is `staging` (PRs into `main` are exempt)'
+chk "$skill" 'base is `staging` (not `main`)'
+chk "$dev" 'base is `staging`, not `main`'
+chk "$skill" 'npx vitest run tests/lib/help'
+
 exit $fail
