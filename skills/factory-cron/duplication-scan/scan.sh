@@ -6,11 +6,12 @@
 #
 #   scan.sh <owner/repo> since       print the ISO-8601 timestamp of the last successful scan for
 #                                    this repo (state file key last_scan_at), default 24h ago
-#   scan.sh <owner/repo> diffs       ONE `gh pr list` call: merged PRs since that timestamp, as the
-#                                    JSON array gh prints verbatim ([] when there are none). Per-PR
-#                                    diffs (`gh pr diff <n>`) are fetched separately by the calling
-#                                    agent, not by this script, so this script stays at one API call
-#                                    per run.
+#   scan.sh <owner/repo> diffs       ONE `gh pr list` call: merged PRs since that timestamp (fields
+#                                    include headRefName so the agent can skip staging/release merge
+#                                    PRs), as the JSON array gh prints verbatim ([] when there are
+#                                    none). Per-PR diffs (`gh pr diff <n>`) are fetched separately by
+#                                    the calling agent, not by this script, so this script itself
+#                                    stays at one API call per run.
 #   scan.sh <owner/repo> mark-done   write last_scan_at = now (UTC) to the state file
 #
 # State file: $DUP_SCAN_STATE_DIR/<owner>-<repo>.json (default: state/ next to this script).
@@ -59,7 +60,7 @@ case "$CMD" in
   diffs)
     s=$(since)
     gh pr list --repo "$REPO" --state merged --search "merged:>=$s" \
-      --json number,title,mergedAt,url,author --limit 100
+      --json number,title,mergedAt,url,author,headRefName --limit 100
     ;;
   mark-done)
     mkdir -p "$STATE_DIR"

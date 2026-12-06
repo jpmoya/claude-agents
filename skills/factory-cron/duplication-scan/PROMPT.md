@@ -15,31 +15,51 @@ finds something real, files a ticket or comments on an existing one.
 - If it prints `[]` (no merged PRs since the last scan), run
   `~/.claude/skills/factory-cron/duplication-scan/scan.sh {{REPO}} mark-done` and stop. Nothing to
   review.
-- Otherwise you have a JSON array of `{number, title, mergedAt, url, author}`. Continue below.
+- Otherwise you have a JSON array of `{number, title, mergedAt, url, author, headRefName}`.
+  **Drop any entry whose `headRefName` is `staging` or starts with `release/`** — those are
+  staging→main promotion merges that bundle everything already reviewed when it first landed on
+  staging; reviewing them again would mean reviewing the same diff twice and the review would be
+  too large to judge well anyway. Continue below with what's left; if nothing is left, treat it the
+  same as an empty list (`mark-done` and stop).
 
-## 2. Learn what duplication is already intentional in this repo
+## 2. Get a reference checkout, so you can see what already exists (not just the diff)
 
-Before judging anything, read (bounded — don't go hunting beyond these):
-- `{{REPO}}`'s `CLAUDE.md` (repo root)
+A diff alone can't tell you whether "this logic already has a shared helper elsewhere" — you need
+the surrounding codebase. In a scratch directory:
+
+```
+git clone --depth 1 --branch staging https://github.com/{{REPO}} <scratch-dir>
+```
+
+(both tracked repos are staging-model; `staging` is the right base to compare new merges against).
+This does not spend the shared GitHub REST/search budget — it's a git fetch, not an API call.
+
+From that clone, read:
+- `CLAUDE.md` (repo root)
 - `.claude/rules/*.md`
 - `.claude/skills/*/SKILL.md`
 
-Use a local checkout of `{{REPO}}` if one exists on this host; otherwise fetch each file with
-`gh api repos/{{REPO}}/contents/<path>` (base64-decode). These name the repo's deliberate repeated
-patterns — e.g. a shared token-guard copied across Benji's apps is intentional. Never flag a pattern
-one of these files documents as expected.
+These name the repo's deliberate repeated patterns — e.g. a shared token-guard copied across
+Benji's apps is intentional. Never flag a pattern one of these files documents as expected.
 
-## 3. For each merged PR, review its diff
+When a diff touches logic that might already exist elsewhere (a validation rule, a parsing
+helper, a business calculation), `grep` the clone for the function/constant/message names involved
+— that's still scoped to the diff's subject, not "read the whole repo."
 
-For each `number` in the list, fetch its diff with exactly one call:
+Delete `<scratch-dir>` when you're done with this run.
+
+## 3. For each remaining merged PR, review its diff
+
+For each `number` in the filtered list, fetch its diff with exactly one call:
 
 ```
 gh pr diff <number> --repo {{REPO}}
 ```
 
-Judge: does this diff introduce **new, undocumented** duplication — the same logic, validation, or
-business rule reimplemented where a shared helper already exists, or an unnecessary second
-near-identical implementation of something the repo already has? Skip:
+Judge, using the clone from step 2 as ground truth: does this diff introduce **new, undocumented**
+duplication — the same logic, validation, or business rule reimplemented where a shared helper
+already exists, or an unnecessary second near-identical implementation of something the repo
+already has? Skip:
 - anything matching a pattern documented in step 2
 - test fixtures/mocks that intentionally mirror each other
 - boilerplate the surrounding code already uses everywhere (not a new instance of duplication, just
@@ -54,9 +74,22 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
    ```
    ~/.claude/skills/orchestrate/find-duplicates.sh {{REPO}} "<title>" "<key words>"
    ```
-   - Exit 1 (strong candidate) → comment on that existing ticket instead of filing (mention the PR
-     that reintroduced/extended the pattern), then move to the next finding.
-   - Exit 0 → no existing ticket covers it. File a new one (next step).
+   Judge by what it prints, not just its exit code (exit 1 means at least one STRONG match exists,
+   but exit 0 can still print POSSIBLE candidates worth reading; exit 2/3 means the search itself
+   failed, not that there are no candidates):
+   - **At least one printed candidate (STRONG or POSSIBLE) actually covers this finding** (an open
+     ticket about the same reintroduced/duplicated pattern — a closed ticket that already "fixed"
+     it and this PR brought it back does **not** count as covering it) → comment on that ticket
+     instead of filing, mentioning the PR that reintroduced/extended the pattern. Move to the next
+     finding.
+   - **Candidates exist but none cover it, or there are none at all (exit 0, nothing printed)** →
+     file a new ticket (next step). Include a `Dup-check:` line in the body **only when at least one
+     candidate was printed**: `Dup-check: reviewed #A, #B — differs because <reason>`. When nothing
+     was printed, omit the `Dup-check:` line entirely.
+   - **Exit 2 or 3 (search unavailable — offline or rate-limited)** → do not file this finding.
+     Skip it; there's no human here to confirm it isn't a duplicate, and the next run will see the
+     same PR again if it's still unaddressed (state only advances past PRs you actually reviewed
+     via `mark-done`, see step 5).
 
 2. **File it through product-manager**, same path a human-reported ticket takes
    (`skills/ticket-intake/SKILL.md`), with no human available to answer the project question:
@@ -65,8 +98,8 @@ with no one here to catch it before it lands. When genuinely unsure, skip it rat
      ```
      Reported by: factory-cron duplication-scan
      Intake: project=none
-     Dup-check: reviewed <none, or #A, #B — differs because <reason>>
      ```
+     plus the `Dup-check:` line from step 4.1 when one applies.
    - Then run
      `~/.claude/skills/ticket-intake/ticket-intake.sh finish {{REPO}} <issue#> --none`
      to add `agent-go` (standalone tickets always get it — launch permission only, no JP-only gate

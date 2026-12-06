@@ -17,11 +17,15 @@ B=$TMP/bin; S=$TMP/state; CALLS=$TMP/gh-calls
 mkdir -p "$B" "$S"
 : > "$CALLS"
 
-FIXTURE='[{"number":42,"title":"dup helper","mergedAt":"2026-12-05T01:00:00Z","url":"https://x/42","author":{"login":"bot"}}]'
+FIXTURE='[{"number":42,"title":"dup helper","mergedAt":"2026-12-05T01:00:00Z","url":"https://x/42","author":{"login":"bot"},"headRefName":"feat/dup-helper"}]'
 
 cat > "$B/gh" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$CALLS"
+if [ "\${GH_STUB_FAIL:-}" = "1" ]; then
+  echo "gh: HTTP 500: Internal Server Error" >&2
+  exit 1
+fi
 if [ "\${GH_STUB_EMPTY:-}" = "1" ]; then
   echo '[]'
 else
@@ -53,6 +57,7 @@ out=$(DUP_SCAN_NOW=$NOW "$SCRIPT" "$REPO" diffs)
 chk "diffs: prints the PR list verbatim" "[ \"\$(echo \"\$out\" | jq -c .)\" = \"\$(echo '$FIXTURE' | jq -c .)\" ]"
 chk "diffs: exactly one gh call" "[ \$(wc -l < '$CALLS' | tr -d ' ') -eq 1 ]"
 chk "diffs: gh call carries merged:>=<since>" "grep -q 'merged:>=2020-01-01T00:00:00Z' '$CALLS'"
+chk "diffs: gh call requests headRefName" "grep -q 'headRefName' '$CALLS'"
 
 # ---- diffs, empty -> [] exit 0 ----
 : > "$CALLS"
@@ -60,6 +65,11 @@ out=$(GH_STUB_EMPTY=1 "$SCRIPT" "$REPO" diffs)
 rc=$?
 chk "diffs: empty list prints []" "[ '$out' = '[]' ]"
 chk "diffs: empty list exits 0" "[ $rc -eq 0 ]"
+
+# ---- diffs, gh failure -> propagates as non-zero, never swallowed into [] ----
+out=$(GH_STUB_FAIL=1 "$SCRIPT" "$REPO" diffs 2>/dev/null); rc=$?
+chk "diffs: gh failure is not swallowed into []" "[ '$out' != '[]' ]"
+chk "diffs: gh failure exits non-zero" "[ $rc -ne 0 ]"
 
 # ---- mark-done -> writes a new, current-ish last_scan_at, different from prior ----
 jq -n '{last_scan_at:"2020-01-01T00:00:00Z"}' > "$S/${REPO//\//-}.json"
