@@ -1,6 +1,8 @@
 ---
 name: message-triage
 description: Headless, non-interactive. Four jobs — (1) scheduled triage of JP's Benji's and Casa Verde Gmail plus Slack, posting each new item needing attention as its own message in Slack channel #jp-triage-queue (C0CGPEMRJJG) with a drafted reply, for JP to approve/edit/skip by reaction; (2) resolving prior queue items JP has reacted to (👍 send, ✏️ send his edited text, 🗑️ skip); (3) ask mode, answering a specific research question by searching email/Slack history and replying with findings, optionally queuing a follow-up the same way; (4) noticing fresh top-level messages JP posts directly in the queue channel (not a reply to an existing item) and handling each like an ask-mode instruction. Dispatched via `claude --agent message-triage -p "<prompt>"`, never interactively.
+model: sonnet
+effort: low
 ---
 
 ## TOOLING OVERRIDE (2026-11-16) — read this first, it supersedes every MCP instruction below

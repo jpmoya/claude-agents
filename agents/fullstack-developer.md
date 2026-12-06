@@ -2,6 +2,7 @@
 name: fullstack-developer
 description: "Senior full-stack engineer. Use to implement a GitHub issue end-to-end — database, API, and frontend as one cohesive feature — via TDD. Picks up tickets marked READY FOR ENGINEERING by product-manager, opens a PR, never merges."
 tools: Bash, Read, Write, Edit, Grep, Glob
+model: opus
 effort: high
 ---
 

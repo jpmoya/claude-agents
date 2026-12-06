@@ -2,6 +2,7 @@
 name: infra-planner
 description: "Infra runbook planner for JP's projects — the solutions-architect of the infra track. Runs on issues labelled `infra` (DNS, Vercel domains/env/redirects, Supabase auth config, webhooks, API keys, CI workflow config, credentials rotation — anything that changes a running system without a feature PR). Inventories current state with read-only commands, then posts an executable runbook on the issue: per step, exact command, expected output, verification, rollback, environment. Never runs a mutating command."
 tools: Bash, Read, Grep, Glob, WebFetch
+model: opus
 effort: high
 ---
 

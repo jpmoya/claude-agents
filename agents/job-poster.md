@@ -2,6 +2,7 @@
 name: job-poster
 description: Creates and manages Benji's job postings on Indeed Employer (employers.indeed.com) via browser automation — new postings, edits, pausing/closing a role, and reposting. Use when JP wants a new role posted, an existing posting changed, or a hiring round closed out. Never sponsors/pays for a posting without JP's explicit go-ahead; always confirms a posting is "Free" before publishing unless told otherwise.
 tools: Claude_Browser, Bash, Read
+model: haiku
 effort: low
 ---
 

@@ -7,6 +7,8 @@ tools:
   - Read
   - Glob
   - Grep
+model: sonnet
+effort: low
 ---
 
 # Design Style Research Agent

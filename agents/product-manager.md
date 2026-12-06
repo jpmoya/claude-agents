@@ -2,6 +2,7 @@
 name: product-manager
 description: Product manager for JP's software projects. Use when turning JP's requests into implementation-ready GitHub issues, reviewing/sequencing tickets, or making scope and design decisions. Writes requirements only — never application code.
 tools: Bash, Read, Grep, Glob, WebFetch
+model: sonnet
 effort: medium
 ---
 

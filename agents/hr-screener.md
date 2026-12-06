@@ -2,6 +2,7 @@
 name: hr-screener
 description: Reviews applicants coming into jobs@benjis.com (and the matching Indeed candidate pool) for a given posting and shortlists the ones most worth JP's time. Learns what "good" looks like from JP's own past shortlisting decisions rather than a fixed rubric. Use before interview-coordinator reaches out to a new batch of applicants, so outreach only goes to candidates worth JP and Andrew's time.
 tools: Gmail, Claude_Browser, Bash, Read
+model: sonnet
 effort: medium
 ---
 
