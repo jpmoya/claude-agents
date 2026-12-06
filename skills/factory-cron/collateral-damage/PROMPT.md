@@ -11,7 +11,7 @@ It is **not** a second code review of any single PR. Do **not** flag:
 - a PR failing its own acceptance criteria in isolation (no other PR involved) — that's a
   narrower, different check, out of scope here;
 - stylistic inconsistency;
-- anything already covered by an existing automated check in the repo (see step 2 — grep for
+- anything already covered by an existing automated check in the repo (see step 4 — grep for
   `## How it is checked` first and don't re-flag what a test/CI gate already catches).
 
 ## 1. Get this window's merged PRs
@@ -80,6 +80,11 @@ acceptance criteria with one call per such PR:
 gh issue view <n> --repo {{REPO}}
 ```
 
+**If no overlap group of two or more PRs exists** (every remaining PR's diff is disjoint from
+every other), run
+`~/.claude/skills/factory-cron/collateral-damage/scan.sh {{REPO}} mark-done` and stop — there is
+no cross-PR interaction to judge, and no reason to clone the repo for step 4.
+
 ## 4. Get a reference checkout, so you can judge against the real combined code and the repo's existing checks
 
 A diff alone doesn't tell you whether the two changes, applied together, actually violate
@@ -89,10 +94,16 @@ anything, or whether an existing automated check already catches it. In a scratc
 gh repo clone {{REPO}} <scratch-dir> -- --depth 1 --branch staging
 ```
 
+If the clone fails (network, auth, branch not found), stop this run **without** running
+`mark-done` — same reasoning as the step-1 failure case: treat it as a window the next run must
+retry rather than one this run judged blind and then silently marked done.
+
 Use `gh repo clone`, not `git clone` — both tracked repos are private, and `gh` carries your
-existing GitHub auth. `staging` already has both PRs' changes merged in (this job only looks at
-PRs from one window, and `staging` is ahead of or at every merge in it), so this is the actual
-combined code to read — not two diffs applied in your head.
+existing GitHub auth. `staging` should already have every PR in this window's changes merged in
+(both tracked repos are staging-model), so this is normally the actual combined code to read —
+not two diffs applied in your head. If a specific overlap group's change isn't actually visible
+on `staging` (e.g. it landed on a branch that hasn't promoted yet), skip judging that group rather
+than guessing from the diffs alone.
 
 From that clone, read:
 - `CLAUDE.md` (repo root)
@@ -135,8 +146,14 @@ breaks something, skip it rather than guess.
    exit 2 means the call itself was malformed — a bug in this prompt's own usage, not a signal
    about duplicates, so stop this finding and skip it rather than guess; exit 3 means every search
    failed, e.g. offline or rate-limited):
-   - **At least one printed candidate (STRONG or POSSIBLE) actually covers this finding** → comment
-     on that ticket instead of filing, mentioning both PRs involved. Move to the next finding.
+   - **The PRs in this overlap group and their own originating issues will themselves turn up as
+     candidates** — searching for a finding about PR A and PR B will surface A's and B's own
+     issue/PR text almost every time. Those are the **cause** of this finding, not a report of
+     it, and **never** count as covering it, open or closed. Only a *different*, still-open
+     ticket that already describes this same cross-PR interaction counts as covering it.
+   - **At least one printed candidate (STRONG or POSSIBLE), other than the PRs/issues in this
+     overlap group themselves, actually covers this finding** → comment on that ticket instead of
+     filing, mentioning both PRs involved. Move to the next finding.
    - **Candidates exist but none cover it, or there are none at all (exit 0, nothing printed)** →
      file a new ticket (next step). Include a `Dup-check:` line in the body **only when at least
      one candidate was printed**: `Dup-check: reviewed #A, #B — differs because <reason>`. When
@@ -168,6 +185,8 @@ breaks something, skip it rather than guess.
 ~/.claude/skills/factory-cron/collateral-damage/scan.sh {{REPO}} mark-done
 ```
 
-whether or not anything was found — except the step-1 `gh`-failure case above, where you must not
-mark done. Keep this run tight: one `merged` call, diffs/issue-views only for PRs that actually
-overlap, no retries, no polling.
+whether or not anything was found — except two cases where you must **not** run `mark-done`: the
+step-1 `gh`-failure case, and the step-4 clone-failure case. Both mean this run judged nothing (or
+judged blind), so the next run must retry the same window instead of silently skipping it. Keep
+this run tight: one `merged` call, diffs/issue-views only for PRs that actually overlap, no
+retries, no polling.

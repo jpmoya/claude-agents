@@ -66,7 +66,7 @@ chk "merged: prints the PR list verbatim" "[ \"\$(echo \"\$out\" | jq -c .)\" = 
 chk "merged: exactly one gh call" "[ \$(wc -l < '$CALLS' | tr -d ' ') -eq 1 ]"
 chk "merged: gh call carries merged:>=<since>" "grep -q 'merged:>=2020-01-01T00:00:00Z' '$CALLS'"
 chk "merged: gh call requests headRefName" "grep -q 'headRefName' '$CALLS'"
-chk "merged: gh call requests body" "grep -q '\bbody\b' '$CALLS' || grep -q 'body' '$CALLS'"
+chk "merged: gh call requests body" "grep -q 'headRefName,body' '$CALLS'"
 
 # ---- merged, empty -> [] exit 0 ----
 : > "$CALLS"

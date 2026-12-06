@@ -37,11 +37,6 @@ no change.
 
 ## collateral-damage/ (job #3)
 
-`scan.sh <owner/repo> {since|merged|mark-done}` finds merged PRs since the last successful scan
-for one repo, same shape as job #1 but including each PR's `body` (state tracked in
-`collateral-damage/state/<owner>-<repo>.json`). `PROMPT.md` drops staging/release PRs, resolves
-each remaining PR's originating issue (branch name `issue-<N>-...`, or `Closes`/`Fixes`/`Resolves`
-`#N` in the body), groups PRs by shared files/functions from their diffs, and flags only when two
-or more PRs in the window touch the same thing in a way that, combined, violates an acceptance
-criterion neither PR alone would have broken — never a single PR's own correctness, which
-code-reviewer already checked at merge time.
+`scan.sh`/`PROMPT.md` flag cross-PR interaction bugs — two or more PRs merged in the same window
+that, combined, break an acceptance criterion neither PR's diff alone would have — never a single
+PR's own correctness, which code-reviewer already checks at merge time.
