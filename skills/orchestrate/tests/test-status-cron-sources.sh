@@ -145,6 +145,103 @@ echo hi'
   assert_not_contains "$out" "mode=fast" "an assignment argument is never published" || return 1
 }
 
+# ---- #916: the VM's factory-cron runner (`run-factory-cron.sh <job> <owner/repo>`) ------------------------------
+# The four real VM lines (#916); the runner fixture carries the VM runner's own header comment verbatim.
+CSJ_FACTORY_CRONTAB='0 7 * * * HOME/bin/run-factory-cron.sh duplication-scan Benjis-Plants/benjis-ops-tool >> HOME/logs/factory-cron/cron.log 2>&1
+10 7 * * * HOME/bin/run-factory-cron.sh duplication-scan Benjis-Plants/benjis-sales-tool >> HOME/logs/factory-cron/cron.log 2>&1
+0 8 * * * HOME/bin/run-factory-cron.sh collateral-damage Benjis-Plants/benjis-ops-tool >> HOME/logs/factory-cron/cron.log 2>&1
+10 8 * * * HOME/bin/run-factory-cron.sh collateral-damage Benjis-Plants/benjis-sales-tool >> HOME/logs/factory-cron/cron.log 2>&1'
+
+csj_factory_runner() {  # csj_factory_runner <home>
+  csj_script "$1" run-factory-cron.sh '#!/bin/bash
+# Factory-cron runner (jpmoya/claude-agents skills/factory-cron/<job>/PROMPT.md).
+# Usage: run-factory-cron.sh <job> <owner/repo>
+set -uo pipefail
+echo hi'
+}
+
+csj_factory_log() {  # csj_factory_log <home> <file> <epoch> <text> — a log in the shared ~/logs/factory-cron/
+  mkdir -p "$1/logs/factory-cron"
+  printf '%s\n' "$4" > "$1/logs/factory-cron/$2"
+  csj_touch "$1/logs/factory-cron/$2" "$3"
+}
+
+test_csj_factory_cron_jobs_get_four_distinct_repo_qualified_names() {
+  local pipe home out ct
+  pipe=$(new_pipe); home=$(new_home)
+  csj_factory_runner "$home"
+  ct=$(csj_crontab "$pipe" "${CSJ_FACTORY_CRONTAB//HOME/$home}")
+  out=$(csj_print "$pipe" "$home" linux cat "$ct")
+  rm -rf "$pipe" "$home"
+  assert_eq "$(printf '%s' "$out" | jq -c '[.cron[].name]')" '["run-factory-cron-duplication-scan-benjis-ops-tool","run-factory-cron-duplication-scan-benjis-sales-tool","run-factory-cron-collateral-damage-benjis-ops-tool","run-factory-cron-collateral-damage-benjis-sales-tool"]' "#916: the repo's name (lowercased) is folded into the name, one row per job and repo" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-ops-tool schedule_human)" "Daily at 07:00" "#916: schedule_human 0 7" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-sales-tool schedule_human)" "Daily at 07:10" "#916: schedule_human 10 7" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-ops-tool schedule_human)" "Daily at 08:00" "#916: schedule_human 0 8" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-sales-tool schedule_human)" "Daily at 08:10" "#916: schedule_human 10 8" || return 1
+  # now = Thu 2026-11-19 10:00Z: every one of today's runs has passed, so each is next due tomorrow
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-ops-tool next_run)" "2026-11-20T07:00:00Z" "#916: next_run 0 7" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-sales-tool next_run)" "2026-11-20T07:10:00Z" "#916: next_run 10 7" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-ops-tool next_run)" "2026-11-20T08:00:00Z" "#916: next_run 0 8" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-sales-tool next_run)" "2026-11-20T08:10:00Z" "#916: next_run 10 8" || return 1
+  # the runner's own header names a placeholder (<job>), so the curated text is what each row says
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-ops-tool description)" "Nightly scan of last night's merged PRs in benjis-ops-tool for new code duplication across PRs; files tickets, never fixes code." "#916: curated description, ops tool duplication scan" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-sales-tool description)" "Nightly scan of last night's merged PRs in benjis-sales-tool for new code duplication across PRs; files tickets, never fixes code." "#916: curated description, sales tool duplication scan" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-ops-tool description)" "Nightly check of last night's merged PRs in benjis-ops-tool for bugs caused by two PRs interacting that no single review could catch." "#916: curated description, ops tool collateral damage" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-sales-tool description)" "Nightly check of last night's merged PRs in benjis-sales-tool for bugs caused by two PRs interacting that no single review could catch." "#916: curated description, sales tool collateral damage" || return 1
+  assert_not_contains "$out" "Benjis-Plants" "#916: the owner/repo argument itself is never published" || return 1
+  assert_eq "$(printf '%s' "$out" | jq '[.cron[].name | select(test("/"))] | length')" "0" "#916: no slash in any name" || return 1
+}
+
+test_csj_owner_repo_word_only_folded_in_for_the_factory_cron_runner() {
+  local pipe home out ct
+  pipe=$(new_pipe); home=$(new_home)
+  csj_factory_runner "$home"
+  ct=$(csj_crontab "$pipe" "0 1 * * * $home/bin/sync.sh mirror jpmoya/claude-agents
+0 2 * * * $home/bin/run-factory-cron.sh duplication-scan
+0 3 * * * $home/bin/run-factory-cron.sh duplication-scan ../benjis-ops-tool
+0 4 * * * $home/bin/run-factory-cron.sh duplication-scan a/b/c
+0 5 * * * $home/bin/run-factory-cron.sh duplication-scan Owner/Repo_With.Dots")
+  out=$(csj_print "$pipe" "$home" linux cat "$ct")
+  rm -rf "$pipe" "$home"
+  assert_eq "$(printf '%s' "$out" | jq -c '[.cron[].name]')" '["sync-mirror","run-factory-cron-duplication-scan","run-factory-cron-duplication-scan","run-factory-cron-duplication-scan","run-factory-cron-duplication-scan"]' "#916: another script's owner/repo word never renames it; a missing, relative, nested or non-slug repo word keeps today's name" || return 1
+  assert_not_contains "$out" "claude-agents" "#916: another script's repo word is never published" || return 1
+}
+
+test_csj_factory_cron_last_result_from_its_own_log_in_the_shared_dir() {
+  local pipe home out ct
+  pipe=$(new_pipe); home=$(new_home)
+  csj_factory_runner "$home"
+  ct=$(csj_crontab "$pipe" "${CSJ_FACTORY_CRONTAB//HOME/$home}")
+  # ops-tool duplication scan: finished today 07:00Z; its findings legitimately say "error" / "failed" -> ok
+  csj_factory_log "$home" duplication-scan-Benjis-Plants-benjis-ops-tool-20261119-070000.log 1795071600 "Thu Nov 19 07:00:00 UTC 2026 — Starting factory-cron duplication-scan for Benjis-Plants/benjis-ops-tool
+Found duplicated error handling; the failed-upload path is copied in two PRs. Fatal: none.
+Thu Nov 19 07:00:00 UTC 2026 — Finished factory-cron duplication-scan for Benjis-Plants/benjis-ops-tool"
+  # sales-tool duplication scan: yesterday's run never wrote its Finished line (crashed) -> failed
+  csj_factory_log "$home" duplication-scan-Benjis-Plants-benjis-sales-tool-20261118-071000.log 1794985800 "Wed Nov 18 07:10:00 UTC 2026 — Starting factory-cron duplication-scan for Benjis-Plants/benjis-sales-tool
+partial output"
+  # ops-tool collateral damage: today's run is still going (no Finished line yet, 30 minutes old) -> the last finished run counts
+  csj_factory_log "$home" collateral-damage-Benjis-Plants-benjis-ops-tool-20261118-080000.log 1794988800 "Wed Nov 18 08:00:00 UTC 2026 — Starting factory-cron collateral-damage for Benjis-Plants/benjis-ops-tool
+no findings
+Wed Nov 18 08:00:00 UTC 2026 — Finished factory-cron collateral-damage for Benjis-Plants/benjis-ops-tool"
+  csj_factory_log "$home" collateral-damage-Benjis-Plants-benjis-ops-tool-20261119-080000.log 1795080600 "Thu Nov 19 08:00:00 UTC 2026 — Starting factory-cron collateral-damage for Benjis-Plants/benjis-ops-tool"
+  # sales-tool collateral damage has no log of its own: a look-alike repo's log and the shared cron.log (newest, failing) never count
+  csj_factory_log "$home" collateral-damage-Benjis-Plants-benjis-sales-tool-v2-20261119-081000.log 1795081000 "ERROR boom"
+  csj_factory_log "$home" cron.log 1795081500 "Traceback (most recent call last)
+fatal: SECRETLOGTEXT
+Thu Nov 19 08:10:00 UTC 2026 — Finished factory-cron collateral-damage for Benjis-Plants/benjis-sales-tool"
+  out=$(csj_print "$pipe" "$home" linux cat "$ct")
+  rm -rf "$pipe" "$home"
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-ops-tool last_result)" "ok" "#916: a finished run is ok even when its findings mention errors" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-ops-tool last_run)" "2026-11-19T07:00:00Z" "#916: last_run from its own log" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-sales-tool last_result)" "failed" "#916: a run that never finished (and is not still running) is failed; the ops-tool log is never borrowed" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-duplication-scan-benjis-sales-tool last_run)" "2026-11-18T07:10:00Z" "#916: last_run from the sales-tool log" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-ops-tool last_result)" "ok" "#916: a run still in progress does not flip the row to failed; the duplication-scan logs never count" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-ops-tool last_run)" "2026-11-18T08:00:00Z" "#916: last_run of the last finished run" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-sales-tool last_result)" "unknown" "#916: cron.log and a look-alike repo's log are never this job's log" || return 1
+  assert_eq "$(csj_job "$out" run-factory-cron-collateral-damage-benjis-sales-tool last_run)" "null" "#916: no log of its own -> no last_run" || return 1
+  assert_not_contains "$out" "SECRETLOGTEXT" "#916: log content never published" || return 1
+}
+
 # ---- launchd (macOS only) ---------------------------------------------------------------------------------
 
 test_csj_launchd_jobs_listed_with_schedules_and_privacy() {
@@ -328,7 +425,7 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
 test_csj_every_curated_description_survives_both_filters_untouched() {
   local table py worker
   table=$(csj_curated_table)
-  assert_eq "$(printf '%s\n' "$table" | grep -c .)" "20" "15 fallback and 5 override entries" || return 1
+  assert_eq "$(printf '%s\n' "$table" | grep -c .)" "24" "19 fallback and 5 override entries" || return 1
   # Python filter: clean_description (same regex, 140 cap) must return each text unchanged
   py=$(printf '%s\n' "$table" | python3 -I -c '
 import ast, re, sys
@@ -342,7 +439,7 @@ for line in sys.stdin.read().splitlines():
     name, text = line.split("\t", 1)
     ok = ns["clean_description"](text) == text and re.match(r"^[A-Za-z0-9._-]{1,80}$", name)
     print("OK" if ok else "BAD " + name)' "$RS_CSJ/build-runs-json.py")
-  assert_eq "$(printf '%s\n' "$py" | grep -c '^OK$')" "20" "every entry is unchanged by clean_description (nothing filtered or truncated); bad: $(printf '%s' "$py" | grep BAD)" || return 1
+  assert_eq "$(printf '%s\n' "$py" | grep -c '^OK$')" "24" "every entry is unchanged by clean_description (nothing filtered or truncated); bad: $(printf '%s' "$py" | grep BAD)" || return 1
   # the Worker's own filter (status-page/src/validate.js) must keep every entry too, or it vanishes from the page
   worker=$(printf '%s\n' "$table" | cut -f2- | node -e '
 const src = require("fs").readFileSync(process.argv[1], "utf8");
@@ -355,6 +452,9 @@ console.log(texts.filter((t) => re.test(t) || Array.from(t).length > 140).length
 run_test test_csj_description_from_script_header_comment
 run_test test_csj_description_omitted_when_unresolvable_or_unsafe
 run_test test_csj_one_slug_argument_is_appended_to_the_name
+run_test test_csj_factory_cron_jobs_get_four_distinct_repo_qualified_names
+run_test test_csj_owner_repo_word_only_folded_in_for_the_factory_cron_runner
+run_test test_csj_factory_cron_last_result_from_its_own_log_in_the_shared_dir
 run_test test_csj_launchd_jobs_listed_with_schedules_and_privacy
 run_test test_csj_launchd_not_collected_off_macos_or_when_switched_off
 run_test test_csj_desktop_tasks_listed_by_name_and_description

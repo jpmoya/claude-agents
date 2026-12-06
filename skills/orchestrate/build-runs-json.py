@@ -29,7 +29,8 @@
 #               desktop scheduled tasks (~/.claude/scheduled-tasks, source "desktop"). Publishes only
 #               {name, schedule, schedule_human, last_run, last_result, next_run, source, description?}:
 #               never a command line, argument, env assignment, redirection, URL, log content or path (the
-#               one argument word allowed is a lowercase slug appended to the name; `description` is the
+#               one argument word allowed is a lowercase slug appended to the name, plus the lowercased repo
+#               name of an owner/repo word for the CRON_REPO_RUNNERS scripts, #916; `description` is the
 #               script's own header comment, filtered; a hand-written CRON_DESC_FALLBACK entry fills in when
 #               there is none, a CRON_DESC_OVERRIDE entry corrects a stale or cut-off one). Scan problems are counted on stderr as
 #               "scan_errors=<n>" (no content) for report-status.sh to alert on.
@@ -498,8 +499,8 @@ def cron_human(fields):
 
 
 def cron_script_ref(command):
-    """-> (script token, the literal word right after it or None) for a crontab command, else None. The
-    command line is only used to find these two words; nothing else leaves this function."""
+    """-> (script token, the literal word right after it or None, the word after that or None) for a crontab
+    command, else None. The command line is only used to find these words; nothing else leaves this function."""
     tokens = []
     for tok in CRON_TOKEN_RE.findall(command):
         if len(tok) >= 2 and tok[0] in "'\"" and tok[-1] == tok[0] and tok.count(tok[0]) == 2:
@@ -539,7 +540,7 @@ def cron_script_ref(command):
     if chosen is None:
         return None
     tok, i = chosen
-    return tok, (tokens[i + 1] if i + 1 < len(tokens) else None)
+    return tok, (tokens[i + 1] if i + 1 < len(tokens) else None), (tokens[i + 2] if i + 2 < len(tokens) else None)
 
 
 def _cron_stem(token):
@@ -560,6 +561,7 @@ def cron_script_name(command):
 # The one word right after the script is appended to the job's name when it is a plain lowercase slug
 # (`run-pricing-agent.sh valley-view` -> `run-pricing-agent-valley-view`), so the same script run with
 # different arguments is told apart. Flags, paths, numbers, anything with `=` or `.` never qualify.
+# A CRON_REPO_RUNNERS script (below) also gets its owner/repo word's repo name appended (#916).
 CRON_ARG_RE = re.compile(r"^[a-z]+(?:-[a-z]+)*$")
 
 
@@ -567,9 +569,33 @@ def _cron_arg(word):
     return word if word and len(word) <= 32 and CRON_ARG_RE.match(word) and word not in CRON_WRAPPERS else None
 
 
+# Runners that take `<job> <owner/repo>` and write every run's log to one shared ~/logs/<dir>/ as
+# `<job>-<owner>-<repo>-<YYYYmmdd-HHMMSS>.log` (owner/repo case kept, `/` -> `-`), ending with a fixed
+# completion line (#916). Keyed by script stem, so no other job's name or log lookup changes: for these,
+# the repo's own name (lowercased, a slug) is folded into the job name after the job word, since one job word
+# runs against several repos. The raw owner/repo is only used to find the job's own log files, never published.
+#   stem -> (shared log dir under ~/logs, regex the log's last non-empty line matches once the run finished)
+CRON_REPO_RUNNERS = {
+    "run-factory-cron": ("factory-cron", re.compile(r"\bFinished factory-cron\b")),
+}
+CRON_OWNER_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+CRON_RUN_LOG_TS_RE = r"[0-9]{8}-[0-9]{6}\.log"  # the runner's `date +%Y%m%d-%H%M%S`.log suffix
+# A newest log without its completion line, younger than this, is a run still going: it neither counts as
+# failed nor hides the last finished run's result (else every row flips to failed while it runs each night).
+CRON_RUN_GRACE_SECS = 4 * 3600
+
+
+def _cron_owner_repo(word):
+    """`owner/repo` exactly (one slash, no `.` / `..` part), else None."""
+    if not word or not CRON_OWNER_REPO_RE.match(word):
+        return None
+    return word if all(part not in (".", "..") for part in word.split("/")) else None
+
+
 def parse_crontab(text):
-    """-> [{name, stem, arg, schedule, human, fields-or-None, script}]; comments, blanks, env lines, malformed
-    lines skipped. `script` (the script word, possibly relative) is only used to read its description."""
+    """-> [{name, stem, arg, repo, schedule, human, fields-or-None, script}]; comments, blanks, env lines,
+    malformed lines skipped. `script` (the script word, possibly relative) is only used to read its description;
+    `repo` (owner/repo, CRON_REPO_RUNNERS only) only to find its logs."""
     jobs = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -598,10 +624,14 @@ def parse_crontab(text):
         if not stem:
             continue
         arg = _cron_arg(ref[1])
-        name = ("%s-%s" % (stem, arg))[:80] if arg else stem
+        repo = _cron_owner_repo(ref[2]) if arg and stem in CRON_REPO_RUNNERS else None
+        repo_slug = _cron_arg(repo.split("/")[1].lower()) if repo else None
+        if not repo_slug:
+            repo = None
+        name = "-".join(w for w in (stem, arg, repo_slug) if w)[:80]
         if not CRON_NAME_RE.match(name):
-            name, arg = stem, None
-        jobs.append({"name": name, "stem": stem, "arg": arg, "schedule": schedule, "human": human,
+            name, arg, repo = stem, None, None
+        jobs.append({"name": name, "stem": stem, "arg": arg, "repo": repo, "schedule": schedule, "human": human,
                      "fields": fields, "script": ref[0]})
         if len(jobs) >= CRON_MAX:
             break
@@ -656,10 +686,48 @@ def _log_failed(path):
     return failed
 
 
-def cron_last_run(stem, arg=None):
+def _last_line_matches(path, done_re):
+    """True when the log's last non-empty line matches done_re. Content is never kept."""
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - CRON_LOG_TAIL_BYTES))
+        data = f.read()
+    lines = [l for l in data.decode("utf-8", errors="replace").splitlines() if l.strip()]
+    return bool(lines) and bool(done_re.search(lines[-1]))
+
+
+def _repo_runner_last_run(stem, arg, repo, now):
+    """CRON_REPO_RUNNERS job: its own `<arg>-<owner>-<repo>-<timestamp>.log` files in the runner's shared log
+    dir (exact, anchored name: never the shared cron.log, another job's or another repo's log). The runner
+    writes no exit code and the run's own output is an agent's findings (which name errors as a matter of
+    course), so the error-keyword scan is not used: a run is ok when its log ends with the completion line,
+    failed when it does not, and a run without that line younger than CRON_RUN_GRACE_SECS is still going:
+    the newest finished run (or unknown) stands until it ends."""
+    log_dir, done_re = CRON_REPO_RUNNERS[stem]
+    d = os.path.join(os.path.expanduser("~"), "logs", log_dir)
+    if not os.path.isdir(d):
+        return None, "unknown"
+    own = re.compile("^" + re.escape("%s-%s-" % (arg, repo.replace("/", "-"))) + CRON_RUN_LOG_TS_RE + "$")
+    files = []
+    with os.scandir(d) as it:
+        for e in it:
+            if e.is_file(follow_symlinks=False) and own.match(e.name):
+                files.append((e.stat(follow_symlinks=False).st_mtime, e.path))
+    for mtime, path in sorted(files, reverse=True):
+        if _last_line_matches(path, done_re):
+            return _epoch_iso(mtime), "ok"
+        if now - mtime >= CRON_RUN_GRACE_SECS:
+            return _epoch_iso(mtime), "failed"
+    return None, "unknown"
+
+
+def cron_last_run(stem, arg=None, repo=None, now=None):
     """-> (last_run ISO-8601Z or None, 'ok' | 'failed' | 'unknown') from the newest file in ~/logs/<stem>/. A job run
     with an argument looks in ~/logs/<stem>-<arg>/ first, then only at files of ~/logs/<stem>/ whose name holds the
-    argument (never at the other arguments' logs: a shared log must not flip three jobs to failed at once)."""
+    argument (never at the other arguments' logs: a shared log must not flip three jobs to failed at once).
+    A CRON_REPO_RUNNERS job (repo set) reads only its own logs in the runner's shared dir instead."""
+    if repo and arg and stem in CRON_REPO_RUNNERS:
+        return _repo_runner_last_run(stem, arg, repo, time.time() if now is None else now)
     logs = os.path.join(os.path.expanduser("~"), "logs")
     if arg:
         cands = [(os.path.join(logs, "%s-%s" % (stem, arg)), None), (os.path.join(logs, stem), arg)]
@@ -757,6 +825,10 @@ CRON_DESC_FALLBACK = {
     "scan-backlog": "Hourly pipeline backlog scan: labels new open issues as proposed and posts a digest to Slack.",
     "message-triage-run": "Triages the owner's Gmail and Slack messages with the message-triage agent, hourly early on, then every 10 minutes.",
     "interview-coordinator-run": "Every 4 hours, screens new candidates, follows up on open outreach and books interviews for open postings.",
+    "run-factory-cron-duplication-scan-benjis-ops-tool": "Nightly scan of last night's merged PRs in benjis-ops-tool for new code duplication across PRs; files tickets, never fixes code.",
+    "run-factory-cron-duplication-scan-benjis-sales-tool": "Nightly scan of last night's merged PRs in benjis-sales-tool for new code duplication across PRs; files tickets, never fixes code.",
+    "run-factory-cron-collateral-damage-benjis-ops-tool": "Nightly check of last night's merged PRs in benjis-ops-tool for bugs caused by two PRs interacting that no single review could catch.",
+    "run-factory-cron-collateral-damage-benjis-sales-tool": "Nightly check of last night's merged PRs in benjis-sales-tool for bugs caused by two PRs interacting that no single review could catch.",
     # both hosts
     "host-drift": "Daily check that this machine's agent setup matches the shared manifest; fixes safe drift and opens one issue if it finds more.",
     "memory-sync": "Hourly sync of Claude memory notes between the Mac and the VM through one private git remote; never deletes anything.",
@@ -999,7 +1071,7 @@ def build_cron(text):
     out, scan_errors = [], 0
     for job in parse_crontab(text):
         try:
-            last_run, result = cron_last_run(job["stem"], job["arg"])
+            last_run, result = cron_last_run(job["stem"], job["arg"], job["repo"], now)
         except Exception:
             last_run, result, scan_errors = None, "unknown", scan_errors + 1
         next_run = None
