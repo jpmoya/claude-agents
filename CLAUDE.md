@@ -92,3 +92,11 @@ skills/orchestrate/test/*.test.sh and status-page/test/release-merge-rule-text.t
 Enforcing checks: brevity-stop.sh (final reply), require-question-justification.sh (asks), block-orchestrator-agent.sh, dedupe-ticket-guard.sh,
 ticket-intake-reminder.sh + ticket-intake-guard.sh, block-nonproject-goal.sh, blocked-chain-stop.sh, ship-goal-guard.sh, launcher.sh/deliver.sh direct-route refusal.
 No automatic check: silence between tool calls, ticket-number descriptions, trivial-change path, hotfix merge, ccd_pr use, Google account choice. -->
+
+## Signatures
+
+All signature images are in `/Users/jean-philippemoya/dev/benjis-hub/data/`:
+
+- JP Moya signature: `jp-signature.png` (transparent PNG) / `jp-signature-original.png` (original)
+- Marie-Laure Antonucci signature: `marie-laure-signature.png`
+- Marie-Laure Antonucci initials: `marie-laure-initials.png`
