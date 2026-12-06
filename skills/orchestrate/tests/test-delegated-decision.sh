@@ -425,8 +425,9 @@ test_dd_ac19_readme_paragraph() {
 
 test_dd_ac19_claude_md_paragraph() {
   local p s
-  p=$(grep '^\*\*Delivery lead\.\*\*' "$CLAUDE_DD" | head -1)
-  assert_ne "$p" "" "AC19: CLAUDE.md has a paragraph starting **Delivery lead.**" || return 1
+  # the paragraph moved from CLAUDE.md to the orchestrate skill's deliver.sh section (CLAUDE.md optimisation, 2026-12-06)
+  p=$(grep '^\*\*Delivery lead\.\*\*' "$ROOT_DD/skills/orchestrate/SKILL.md" | head -1)
+  assert_ne "$p" "" "AC19: orchestrate SKILL.md has a paragraph starting **Delivery lead.**" || return 1
   for s in 'main agent of its own session' '[project-manager] DECISION'; do
     dd_text_has "AC19: CLAUDE.md paragraph" "$p" "$s" || return 1
   done

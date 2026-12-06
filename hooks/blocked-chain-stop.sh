@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stop hook: enforces CLAUDE.md "Interactive sessions act as the delivery lead" (JP, 2026-11-03).
+# Stop hook: enforces CLAUDE.md "Blocked tickets while JP is talking to you" (JP, 2026-11-03; procedure in the orchestrate skill).
 # A session may not stop while a pipeline run launched by hand in the last 3 hours is dead on a BLOCKED / delivery-lead
 # decision that is not JP-only, or while a run launched in the last 10 minutes is already dead. Exit 2 + stderr makes
 # the session continue. LOCAL STATE ONLY (no gh, no network); fails open (exit 0) and logs to

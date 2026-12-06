@@ -277,7 +277,7 @@ $hits" || return 1
 
 test_dlr_ac6_docs_use_delivery_lead_heading() {
   local f
-  for f in CLAUDE.md README.md; do
+  for f in skills/orchestrate/SKILL.md README.md; do   # CLAUDE.md's paragraph moved to the orchestrate skill (2026-12-06)
     grep -q '^\*\*Delivery lead\.\*\*' "$ROOT_DLR/$f" || { fail "AC6: $f lacks a paragraph starting **Delivery lead.**"; return 1; }
     assert_not_contains "$(cat "$ROOT_DLR/$f")" '**Project manager (delivery lead).**' "AC6: $f old heading gone" || return 1
   done

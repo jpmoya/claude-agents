@@ -46,8 +46,9 @@ test_drd_ac12_claude_md_rule() {
   drd_has "$CMD_DRD" 'launcher.sh refuses the repo' || return 1
   drd_has "$CMD_DRD" 'DIRECT_ROUTE_REPOS' || return 1
   drd_has "$CMD_DRD" 'never asks JP to merge' || return 1
-  drd_has "$CMD_DRD" 'files its own fix ticket (no `agent-go`)' || return 1
-  drd_has "$CMD_DRD" 'on the claude-agents repo the session resolves a blocked ticket directly (it is the implementer) instead of relaunching the orchestrator' || return 1
+  # 2026-12-06: the incident and blocked-ticket procedures moved from CLAUDE.md to their skills
+  drd_has "$ROOT_DRD/skills/pipeline-incident-review/SKILL.md" 'files its own fix ticket (no `agent-go`)' || return 1
+  drd_has "$ROOT_DRD/skills/orchestrate/SKILL.md" 'On jpmoya/claude-agents there is no orchestrator to relaunch: the session resolves the blocked ticket directly, because it is the implementer.' || return 1
   drd_lacks "$CMD_DRD" 'is exempt from the pipeline-only rule above. An interactive session may edit it directly' || return 1
   drd_lacks "$CMD_DRD" 'files and queues (`agent-go`) its own fix ticket' || return 1
 }

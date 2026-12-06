@@ -15,7 +15,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const claudeMd = read('CLAUDE.md');
 const deliveryLead = read('agents/delivery-lead.md');
-// The two exception paragraphs moved from CLAUDE.md to the release-promotion skill; CLAUDE.md keeps the JP-only gates (AC1).
+// The two exception paragraphs moved from CLAUDE.md to the release-promotion skill (#913). Since the 2026-12-06 CLAUDE.md
+// optimisation the AC1 release rules (JP's quotes, risky list, prod go) are pinned in the skill and delivery-lead.md only;
+// CLAUDE.md keeps the short JP-only gate, pinned below (#279).
 const releaseSkill = read('skills/release-promotion/SKILL.md');
 
 const QUOTE_1 = 'the whole point of continuous deployment is not to wait for my staging approval';
@@ -26,7 +28,6 @@ const sentences = (t) => t.split(/(?<=[.!?])\s+|\n+/);
 
 describe('AC1: JP decision quoted verbatim in tracked text', () => {
   it.each([
-    ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
     ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s contains quote 1 verbatim', (_n, get) => {
@@ -34,7 +35,6 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   });
 
   it.each([
-    ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
     ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s contains quote 2 verbatim', (_n, get) => {
@@ -42,7 +42,6 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   });
 
   it.each([
-    ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
     ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s says releases NOT on the risky list merge to main without JP', (_n, get) => {
@@ -57,7 +56,6 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   });
 
   it.each([
-    ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
     ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s says risky-list changes stay JP-only and points at release-routing.txt as the source of truth (#825)', (_n, get) => {
@@ -68,7 +66,6 @@ describe('AC1: JP decision quoted verbatim in tracked text', () => {
   });
 
   it.each([
-    ['CLAUDE.md', () => claudeMd],
     ['agents/delivery-lead.md', () => deliveryLead],
     ['skills/release-promotion/SKILL.md', () => releaseSkill],
   ])('%s keeps a prod `go` JP has not given JP-only, in the same paragraph as the decision', (_n, get) => {
@@ -154,10 +151,15 @@ describe('#279: docs describe live continuous deployment, not manual production 
     }
   });
 
-  it('CLAUDE.md carries the verbatim sessions-never-promote sentence', () => {
+  it('CLAUDE.md carries the sessions-never-promote rule and the stale-checkout rule', () => {
+    // reworded in the 2026-12-06 CLAUDE.md optimisation (JP waived the verbatim rule); the full procedure is the release-promotion skill
+    expect(claudeMd).toContain('Production normally ships through the release bot');
     expect(claudeMd).toContain(
-      'Production release is automatic for direct-route changes (release bot, `release/auto-*` PRs). Sessions never promote by hand and never tell JP prod is his to approve unless the router put the change on the staging route. Check recent `release/auto-*` PRs on `main` before describing the release flow; fetch `origin/main` before quoting a repo doc — local checkouts go stale.',
+      'sessions never promote by hand and never tell JP prod is his to approve unless the router put the change on the staging route',
     );
+    expect(claudeMd).toContain('Fetch `origin/main` before quoting a repo doc, and read recent `release/auto-*` PRs before describing the release flow.');
+    expect(claudeMd).toMatch(/risky list[^\n]*release-routing\.txt/);
+    expect(releaseSkill).toContain('read recent `release/auto-*` PRs on `main` before describing the release flow; local checkouts go stale.');
   });
 
   it('delivery-lead.md never hand-promotes direct-route changes', () => {

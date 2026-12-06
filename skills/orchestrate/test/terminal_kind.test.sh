@@ -123,13 +123,13 @@ grep -E '^\| `\[solutions-architect\] SPLIT`.*Terminal' "$HERE/../../../agents/o
 
 # ---- docs (AC2, AC4, AC5): mechanical greps on the repo's own files
 ROOT="$HERE/../../.."
-ORCH="$ROOT/agents/orchestrator.md"; CMD="$ROOT/CLAUDE.md"
+ORCH="$ROOT/agents/orchestrator.md"; CMD="$ROOT/skills/orchestrate/SKILL.md"   # the delivery-lead resume rules moved from CLAUDE.md (2026-12-06)
 grep -q 'resume nothing on the infra track' "$ORCH" && bad "AC5: 'resume nothing on the infra track' removed" "still present" || ok
 grep -q 'any infra-track `BLOCKED` except' "$ORCH" && ok || bad "AC2: carve-out qualifies infra-track BLOCKED" "carve-out not qualified with an 'except' clause"
 grep -q 'any infra-track `BLOCKED` [^e]' "$ORCH" && bad "AC2: no unqualified 'any infra-track BLOCKED'" "unqualified form present" || ok
 grep -E '^\| `\[infra-planner\] BLOCKED`.*(Scope: staging-only)' "$ORCH" | grep -q 'PROJECT-MANAGER\|project-manager' && ok || bad "AC2: infra table row names Scope: staging-only + project-manager decision" "row missing"
-grep -q 'Scope: staging-only' "$CMD" && ok || bad "AC4: CLAUDE.md mentions Scope: staging-only" "missing"
-grep -qi 'infra' "$CMD" && grep 'Scope: staging-only' "$CMD" | grep -qi 'infra' && ok || bad "AC4: CLAUDE.md ties Scope: staging-only to infra BLOCKED resume" "missing"
+grep -q 'Scope: staging-only' "$CMD" && ok || bad "AC4: orchestrate SKILL.md mentions Scope: staging-only" "missing"
+grep -qi 'infra' "$CMD" && grep 'Scope: staging-only' "$CMD" | grep -qi 'infra' && ok || bad "AC4: orchestrate SKILL.md ties Scope: staging-only to infra BLOCKED resume" "missing"
 
 # ---- #192: `[delivery-lead]` spelling — same fixtures as the legacy cases above, spelling swapped
 DLDEC=$'**[delivery-lead] DECISION**\nResolves: '"${U}3"$'\nproceed.'

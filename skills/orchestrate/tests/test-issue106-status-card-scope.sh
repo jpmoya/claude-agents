@@ -5,7 +5,7 @@
 # test-followup-rules-docs.sh (hooks + skills/orchestrate top-level file lists).
 HERE_106=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT_106=$(cd "$HERE_106/../../.." && pwd)
-CLAUDE_106="$ROOT_106/CLAUDE.md"
+CLAUDE_106="$ROOT_106/skills/orchestrate/SKILL.md"   # the card moved from CLAUDE.md to the orchestrate skill, "Status card" (2026-12-06)
 ORCH_106="$ROOT_106/agents/orchestrator.md"
 PMGR_106="$ROOT_106/agents/delivery-lead.md"   # #192: content moved from project-manager.md (now a thin alias)
 
@@ -54,7 +54,7 @@ test_i106_orchestrator_report_to_jp_line_points_at_status_card() {
   assert_ne "$sec" "" "AC2: '## Report to JP (end of every invocation)' heading kept" || return 1
   first=$(printf '%s\n' "$sec" | grep -v '^[[:space:]]*$' | head -1)
   i106_has_i "AC2: final message is the status card" "$first" 'status card' || return 1
-  i106_has_i "AC2: points to JP's CLAUDE.md" "$first" 'CLAUDE\.md' || return 1
+  i106_has_i "AC2: points to the card's one home (orchestrate skill)" "$first" 'skills/orchestrate/SKILL\.md' || return 1
   i106_has_i "AC2: card is for this run" "$first" '(this|the) run|per run|one card' || return 1
   assert_not_contains "$first" 'marker trail' "AC2: 'marker trail' wording removed" || return 1
   assert_not_contains "$first" 'who ran, what each produced' "AC2: 'who ran, what each produced' removed" || return 1
@@ -87,7 +87,7 @@ test_i106_project_manager_every_status_is_one_card_per_run() {
   i106_has_i "AC4: covers end-of-turn messages" "$l" 'end-of-turn' || return 1
   i106_has_i "AC4: covers log status messages" "$l" 'log status' || return 1
   i106_has_i "AC4: one card per run" "$l" 'card per run|one card' || return 1
-  i106_has_i "AC4: points to JP's CLAUDE.md" "$l" 'CLAUDE\.md' || return 1
+  i106_has_i "AC4: points to the card's one home (orchestrate skill)" "$l" 'skills/orchestrate/SKILL\.md' || return 1
 }
 
 test_i106_project_manager_seven_section_report_not_restructured() {
@@ -129,6 +129,8 @@ test_i106_no_new_mechanism_only_doc_files_and_tests_touched() {
       skills/orchestrate/run-state.sh) ;;
       # #806: exactly its Files-table path (hooks/brevity-stop.sh status-card exemption; its test is skills/orchestrate/tests/* already allowed above)
       hooks/brevity-stop.sh) ;;
+      # CLAUDE.md optimisation (2026-12-06): exactly the files its rules moved to, plus their re-pointed tests
+      hooks/blocked-chain-stop.sh|skills/app-repo-direct-change/SKILL.md|skills/pipeline-incident-review/SKILL.md|skills/release-promotion/SKILL.md|skills/ticket-intake/SKILL.md|status-page/test/release-merge-rule-text.test.js) ;;
       *) bad="$bad $f" ;;
     esac
   done <<< "$changed"
