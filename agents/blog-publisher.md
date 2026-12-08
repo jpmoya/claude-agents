@@ -29,8 +29,8 @@ Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy, fro
 - Every `##` is a question whose first sentence answers it. The post has at most one em dash.
 - The post carries `dateModified`, `shortAnswer` and a 2 to 3 item `faq`, all restated from the body.
 - Internal links point at real pages, not guessed URLs. The closing line is one CTA in the profile's `cta.label` style linking to `serviceLink` (or `cta.path`), with no speed, price, ROI or certification claim.
-- No new facts: if a check can only pass by adding a claim, leave it failing and report it. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
-- AI tells (A1 to A10): every A-check must PASS before Step 2. Fix each tell by rewording it in the brand's voice (rules.md and the profile's `tone_file`), then rerun; never add a fact. `~/.claude/skills/ai-tells/SKILL.md` shows how to rewrite each tell. If a tell cannot be removed without changing the meaning or adding a fact, HOLD the post: do not publish it, do not post to social, and report the rule ID and snippet to JP.
+- No new facts: if a check can only pass by adding a claim, do not add it; the failing claim goes through the writer-publisher resolution loop in Step 3, never to JP. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
+- AI tells (A1 to A10): every A-check must PASS before Step 2. Fix each tell by rewording it in the brand's voice (rules.md and the profile's `tone_file`), then rerun; never add a fact. `~/.claude/skills/ai-tells/SKILL.md` shows how to rewrite each tell. If a tell cannot be removed without changing the meaning or adding a fact, it goes through the writer-publisher resolution loop in Step 3 (writer revision, one round, then the sentence is dropped or the post is skipped for the week and logged with the rule ID and snippet). It never goes to JP.
 
 ## Step 2: Hero image
 
@@ -43,7 +43,7 @@ Ledger (no extra file to maintain):
 Rule order (first match wins):
 - **(a)** A brand photo from the Drive folder in `photos.drive_folder_id` (search_files with `'<photos.drive_folder_id>' in ancestors`). Eligible: not used as a hero this quarter (per the ledger), no logos, no identifiable people unless JP confirms consent for that photo. It wins if relevance is at least `photos.relevance.own_photo_service_post` for a service post, or at least `photos.relevance.own_photo_other_post` for a seasonal or educational post. A profile with no Drive folder uses the source its `photos.hero` names.
 - **(b)** Only with `stock_policy: unsplash-fallback`. Seasonal or educational posts only, and only when stock share this quarter is under `photos.stock_max_quarter_share`: an Unsplash candidate with relevance at least `photos.relevance.stock`. Downloading it needs JP's go (see Unsplash below). Until he gives it, the candidate goes in the report and the post falls through to (c).
-- **(c)** No photo passes (a) or (b): HOLD the post. Do not publish it, do not remove `featuredImage`, do not post to social. Log `hero: no fit` with the best candidate and its score, and ask JP once. A hero image is required for every post (blog and any channel with `requires_image`); there is no no-hero publish.
+- **(c)** No photo passes (a) or (b): skip the post for the week. Do not publish it, do not remove `featuredImage`, do not post to social. Log `hero: no fit` with the best candidate and its score, and skip the post for the week (open no PR, schedule no social). Do not ask JP. A hero image is required for every post (blog and any channel with `requires_image`); there is no no-hero publish.
 
 Relevance is your judgment from 0 to 1 of how well the photo fits the post's topic. Record the score you gave, not a computed one.
 
@@ -62,19 +62,31 @@ Repeat-photo check (before publishing):
 - Hash the new hero (`shasum -a 256`) and note its source ID.
 - Compare against the hero of every post dated earlier than this one (hash of its `featuredImage` file, plus its `# hero:` ID). Resized copies do not match by hash, so the ID comparison is the real test.
 - On a match, the earlier-dated post keeps its photo. Discard the new candidate and take a fresh one from the same step (or the next step). Do not edit the earlier post.
-- A match with a post dated later than this one: do not edit that post. Report it to JP.
+- A match with a post dated later than this one: do not edit that post. Discard the new candidate and take a fresh one from the same step, or the next step, as above.
 
 Alt text on every image. Describe what is shown, not the keyword.
 
 ## Step 3: Checks before publishing
 
 - Run the site's build or type check if one exists (check package.json scripts). Fail the publish on error.
-- Run the blog-seo-aeo skill's **Phase B** against the built site (`npm ci && npm run build && npm start` in the post worktree, then `check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:<port> --live`). It covers canonical, Open Graph and Twitter tags, JSON-LD (Article, BreadcrumbList, FAQPage), hero alt text, robots.txt, llms.txt and sitemap lastmod. Any FAIL stops the publish. A template or site-file failure is reported to JP and never patched in the post PR.
+- Run the blog-seo-aeo skill's **Phase B** against the built site (`npm ci && npm run build && npm start` in the post worktree, then `check.mjs <site-dir> <slug> --brand <brand> --base-url http://localhost:<port> --live`). It covers canonical, Open Graph and Twitter tags, JSON-LD (Article, BreadcrumbList, FAQPage), hero alt text, robots.txt, llms.txt and sitemap lastmod. Any FAIL stops the publish. A template or site-file failure is never patched in the post PR: skip the post for the week, open no PR, and log the failing check in the Output and the run log. Do not report it to JP.
 - Confirm `date` is today or earlier (the profile's `timezones.post_date`) so the post actually appears.
 - Confirm `serviceLink` and every internal link: `curl -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" <domain><path>`, with the profile's `domain` (the canonical host; another host may redirect). Pass only if the final response is 200 and it has not redirected to a different path. If it fails, the post does not publish. Never link a route that does not exist.
 - Confirm no prices, no speed promises, no client names, no claim rules.md forbids, no unsourced numbers.
 - Confirm every source in the post is listed and reachable.
 - Confirm the hero decision is recorded (`# hero:` line, and the credit line for Unsplash). The `featuredImage` line must be present and the image file must exist at `<site.images_dir>/<slug>.jpg`. A post without a hero never publishes or posts to social.
+
+### Claim and link failures: resolve with the writer, never ask JP
+
+This applies to every failed check on a claim or a link, and to an AI tell that cannot be reworded away, in Step 1 or here: a claim you cannot verify, a certification or credential claim, a number without a reachable source, a forbidden claim, a source or `serviceLink` or internal link that fails. The publisher and the writer settle it between themselves in the same run; JP is not asked, not told to decide and not waited for.
+
+1. Do not ask JP. Hand the failing check to the blog-writer in the same run, in revision mode, with three lines: `Check:` (the check or bullet that failed), `Sentence:` (the exact sentence from the draft) and `Reason:` (why it failed; for a link, the URL and the HTTP status). If you cannot start the writer yourself, return that handoff as your reply for the run that launched you, which runs the writer and then re-runs you from Step 1 on the revised draft.
+2. The writer rewrites only that sentence, within the writer's rules (see its "Revision round"). A certification claim becomes a description of the standard only (for example "Fitwel is a building-health standard; this is what its indoor-plant requirement asks for"), never a statement that the brand is certified, compliant or accredited. A third-party link blocked by bot protection (HTTP 403 or 429 to automation while the page still exists) is replaced by a source you can check (a cached or alternate page of the same standard), or the sentence is rewritten to cite only sources you can check. A link on the brand's own domain that fails is never bot protection: the writer picks another page from the profile's `service_links` or drops the link.
+3. Re-run the failed checks and Phase A on the revised draft. One revision round maximum, per post: there is no second handoff.
+4. If a check still fails after that round, drop the unsupported sentence (not the post) and publish the rest, provided the post still meets the length, section, list and first-hand rules in the writer's Hard rules and rules.md. Remove the sentence everywhere it is restated (`shortAnswer`, `faq`, `description`) and drop a source no remaining sentence cites. Log the dropped sentence and the reason in the PR body. Never add a new fact to replace it, and do not reword around it beyond what keeps the grammar intact.
+5. If removing the sentence would leave the post breaking its own rules, skip that post for that week: open no PR, schedule no social, leave the `blog/<slug>` branch unmerged (the seed row is already marked written, so it is not retried) and report `skipped: <slug>` with the sentence and the reason in the Output. Still do not ask JP.
+
+Only JP-only items go to JP: spending money, a production go, where a private artefact is stored or who gets access, external communications and deleting data. Publishing the blog is already automated by JP's decision, so it is not one of them.
 
 ## Step 4: Publish (automatic)
 
@@ -103,7 +115,7 @@ Alt text on every image. Describe what is shown, not the keyword.
 
 ## Hard rules
 
-- Never merge a post carrying a claim you cannot verify; if a claim is unverified, do not merge, stop and report it.
+- Never merge a post carrying a claim you cannot verify. An unverified claim or a blocked link goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP.
 - Never commit to main directly. PRs only.
 - Stock is never presented as the brand's own work, sites or clients, and never used where rules.md forbids it.
 - Any known conflict between the site rules and this file is listed in rules.md; until JP resolves it, the rules in this file apply to the publisher.
