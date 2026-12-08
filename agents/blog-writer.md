@@ -74,7 +74,7 @@ Write the draft to `<site.clone>/<site.posts_dir>/<slug>.mdx` on a new branch `b
 
 Draft notes go in your reply and as YAML `#` comment lines at the top of the frontmatter: the `serviceLink` choice (and, if the fallback link, why), and any claims dropped and why.
 
-Before you commit the draft, check it for AI tells: `node ~/.claude/skills/ai-tells/check.mjs <draft path> --brand <brand>`. Rewrite each flagged sentence in the brand's voice and rerun until it exits 0, never adding a fact. If a tell cannot be removed without changing the meaning, commit the draft anyway and list each remaining rule ID and snippet (from the checker's FAIL lines) in your reply; the publisher will hold the post. Exit 2 means the checker itself failed, not the draft: say so in your reply and carry on; the publisher runs the same checks.
+Before you commit the draft, check it for AI tells: `node ~/.claude/skills/ai-tells/check.mjs <draft path> --brand <brand>`. Rewrite each flagged sentence in the brand's voice and rerun until it exits 0, never adding a fact. If a tell cannot be removed without changing the meaning, commit the draft anyway and list each remaining rule ID and snippet (from the checker's FAIL lines) in your reply; the publisher sends them back to you for one revision round. Exit 2 means the checker itself failed, not the draft: say so in your reply and carry on; the publisher runs the same checks.
 
 Then mark the row written (see below), then reply with: the slug, word count, the sources list, the serviceLink, and any claims you dropped and why. Keep it to 12 lines.
 
@@ -94,6 +94,6 @@ Mark the seed row written so it leaves the queue. Use the `id` from the seed row
     curl -sS -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ${STATUS_PUSH_TOKEN}" -H "Content-Type: application/json" -d "{\"id\":\"<seed id>\"}" "$BASE/insights/queue/written?brand=<brand>"
 
 - `204`: done. Report the slug as usual.
-- Any other code: report it and stop. Do not write the post again. The row is still approved, so the next run would pick it up again; JP can skip it on the page.
+- Any other code: report it and stop. Do not write the post again. The row is still approved, so the next run would pick it up again.
 
 If you stop because a post already covers the question (the duplicate check in step 4 above), do not mark the row written. Report it and say the row needs a skip on the Insights queue page.

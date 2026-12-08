@@ -117,6 +117,11 @@ INVENTORY = [
      "the failing claim goes through the writer-publisher resolution loop in Step 3, never to JP"),
     ("blog-publisher.md", "if a claim is unverified, do not merge, stop and report it", "agent",
      "goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP"),
+    # no hold or report to JP for non-JP-only items: tells, hero, repeat photo, Phase B, skipping the row
+    ("blog-writer.md", "JP can skip it on the page", "agent", "so the next run would pick it up again."),
+    ("blog-publisher.md", "and ask JP once", "agent", "skip the post for the week (open no PR, schedule no social). Do not ask JP."),
+    ("blog-publisher.md", "Report it to JP.", "agent", "take a fresh one from the same step, or the next step, as above."),
+    ("blog-publisher.md", "is reported to JP and never patched in the post PR", "agent", "Do not report it to JP."),
     # #874: one insights queue per brand, so both queue calls carry the brand
     ("blog-writer.md", "with its trailing `/beat` removed. Never print", "agent",
      "put the brand from the run prompt in place of `<brand>` in both queue calls (`?brand=<brand>`)"),
