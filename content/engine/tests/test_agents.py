@@ -112,6 +112,11 @@ INVENTORY = [
      "`content/engine/blog_social_scheduler.py --brand <brand>` implements this step"),
     ("blog-publisher.md", "Buffer status (not connected, not live yet, or not run)", "agent",
      "Buffer status (not connected, blocked, not live yet, or not run)"),
+    # writer-publisher resolution: a failed claim or link check never goes to JP
+    ("blog-publisher.md", "leave it failing and report it. Do not stuff keywords", "agent",
+     "the failing claim goes through the writer-publisher resolution loop in Step 3, never to JP"),
+    ("blog-publisher.md", "if a claim is unverified, do not merge, stop and report it", "agent",
+     "goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP"),
     # #874: one insights queue per brand, so both queue calls carry the brand
     ("blog-writer.md", "with its trailing `/beat` removed. Never print", "agent",
      "put the brand from the run prompt in place of `<brand>` in both queue calls (`?brand=<brand>`)"),

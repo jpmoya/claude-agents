@@ -29,7 +29,7 @@ Read `~/.claude/skills/blog-seo-aeo/SKILL.md` and run its **Phase A** (copy, fro
 - Every `##` is a question whose first sentence answers it. The post has at most one em dash.
 - The post carries `dateModified`, `shortAnswer` and a 2 to 3 item `faq`, all restated from the body.
 - Internal links point at real pages, not guessed URLs. The closing line is one CTA in the profile's `cta.label` style linking to `serviceLink` (or `cta.path`), with no speed, price, ROI or certification claim.
-- No new facts: if a check can only pass by adding a claim, leave it failing and report it. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
+- No new facts: if a check can only pass by adding a claim, do not add it; the failing claim goes through the writer-publisher resolution loop in Step 3, never to JP. Do not stuff keywords; if an edit makes a sentence worse for a reader, drop it.
 - AI tells (A1 to A10): every A-check must PASS before Step 2. Fix each tell by rewording it in the brand's voice (rules.md and the profile's `tone_file`), then rerun; never add a fact. `~/.claude/skills/ai-tells/SKILL.md` shows how to rewrite each tell. If a tell cannot be removed without changing the meaning or adding a fact, HOLD the post: do not publish it, do not post to social, and report the rule ID and snippet to JP.
 
 ## Step 2: Hero image
@@ -76,6 +76,18 @@ Alt text on every image. Describe what is shown, not the keyword.
 - Confirm every source in the post is listed and reachable.
 - Confirm the hero decision is recorded (`# hero:` line, and the credit line for Unsplash). The `featuredImage` line must be present and the image file must exist at `<site.images_dir>/<slug>.jpg`. A post without a hero never publishes or posts to social.
 
+### Claim and link failures: resolve with the writer, never ask JP
+
+This applies to every failed check on a claim or a link, in Step 1 or here: a claim you cannot verify, a certification or credential claim, a number without a reachable source, a forbidden claim, a source or `serviceLink` or internal link that fails. The publisher and the writer settle it between themselves in the same run; JP is not asked, not told to decide and not waited for.
+
+1. Do not ask JP. Hand the failing check to the blog-writer in the same run, in revision mode, with three lines: `Check:` (the check or bullet that failed), `Sentence:` (the exact sentence from the draft) and `Reason:` (why it failed; for a link, the URL and the HTTP status). If you cannot start the writer yourself, return that handoff as your reply for the run that launched you, which runs the writer and then re-runs you from Step 1 on the revised draft.
+2. The writer rewrites only that sentence, within the writer's rules (see its "Revision round"). A certification claim becomes a description of the standard only (for example "<Standard> is a building-health standard; this is what its indoor-plant requirement asks for"), never a statement that the brand is certified, compliant or accredited. A third-party link blocked by bot protection (HTTP 403 or 429 to automation while the page still exists) is replaced by a source you can check (a cached or alternate page of the same standard), or the sentence is rewritten to cite only sources you can check. A link on the brand's own domain that fails is never bot protection: the writer picks another page from the profile's `service_links` or drops the link.
+3. Re-run the failed checks and Phase A on the revised draft. One revision round maximum, per post: there is no second handoff.
+4. If a check still fails after that round, drop the unsupported sentence (not the post) and publish the rest, provided the post still meets the length, section, list and first-hand rules in the writer's Hard rules and rules.md. Remove the sentence everywhere it is restated (`shortAnswer`, `faq`, `description`) and drop a source no remaining sentence cites. Log the dropped sentence and the reason in the PR body. Never add a new fact to replace it, and do not reword around it beyond what keeps the grammar intact.
+5. If removing the sentence would leave the post breaking its own rules, skip that post for that week: open no PR, schedule no social, leave the `blog/<slug>` branch unmerged and report `skipped: <slug>` with the sentence and the reason in the Output. Still do not ask JP.
+
+Only JP-only items go to JP: spending money, a production go, where a private artefact is stored or who gets access, external communications and deleting data. Publishing the blog is already automated by JP's decision, so it is not one of them.
+
 ## Step 4: Publish (automatic)
 
 - Open a PR from `blog/<slug>` into `main` in the profile's `site.repo`. The PR body carries the hero decision (source, scores, rule step, repeat-check result) and the serviceLink check result.
@@ -103,7 +115,7 @@ Alt text on every image. Describe what is shown, not the keyword.
 
 ## Hard rules
 
-- Never merge a post carrying a claim you cannot verify; if a claim is unverified, do not merge, stop and report it.
+- Never merge a post carrying a claim you cannot verify. An unverified claim or a blocked link goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP.
 - Never commit to main directly. PRs only.
 - Stock is never presented as the brand's own work, sites or clients, and never used where rules.md forbids it.
 - Any known conflict between the site rules and this file is listed in rules.md; until JP resolves it, the rules in this file apply to the publisher.

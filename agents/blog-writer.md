@@ -78,6 +78,15 @@ Before you commit the draft, check it for AI tells: `node ~/.claude/skills/ai-te
 
 Then mark the row written (see below), then reply with: the slug, word count, the sources list, the serviceLink, and any claims you dropped and why. Keep it to 12 lines.
 
+## Revision round (publisher handoff)
+
+The publisher can hand you a failing claim or link check in the same run, instead of asking JP. The handoff has `Check:`, `Sentence:` (exact) and `Reason:`. Then:
+
+- Work on the existing `blog/<slug>` draft. Do not fetch a seed row, do not start a new post and do not mark the row written again.
+- Rewrite only the flagged sentence, with sources you have read and the publisher can check, and never a new fact. A certification claim becomes a description of the standard only (for example "<Standard> is a building-health standard; this is what its indoor-plant requirement asks for"), never that the brand is certified, compliant or accredited; rules.md still decides which credentials the brand may state.
+- A third-party link the publisher could not open because of bot protection (HTTP 403 or 429 to automation, page still exists): replace it with a source the publisher can check (a cached or alternate page of the same standard that supports the same sentence), or rewrite the sentence to cite only checkable sources. If neither is possible, say so; the publisher drops the sentence.
+- Keep `shortAnswer`, `faq`, `description` and the sources list consistent with the new sentence. Rerun the AI-tells check, commit, and reply with the new sentence and its source. One round only: if the publisher's re-check still fails, the publisher drops the sentence or skips the post; you are not asked again.
+
 ## After the draft is committed
 
 Mark the seed row written so it leaves the queue. Use the `id` from the seed row (not the slug), with the same bearer token and base URL as step 1:
