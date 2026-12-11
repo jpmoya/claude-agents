@@ -187,8 +187,8 @@ def validate(p, brand):
         if not isinstance(wo, dict):
             raise ProfileError("writer_override: must be a mapping")
         agent = _req(p, "writer_override.agent", str)
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", agent) or not (ENGINE.parent.parent / "agents" / f"{agent}.md").is_file():
-            raise ProfileError(f"writer_override.agent: no agent definition agents/{agent}.md")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", agent):  # an agents/<agent>.md name; test_agents checks the file
+            raise ProfileError(f"writer_override.agent: {agent!r} is not an agent name")
         if _req(p, "writer_override.posts", int) < 0:
             raise ProfileError("writer_override.posts: must be >= 0")
         since = str(_get(p, "writer_override.since"))  # YAML may parse an unquoted date

@@ -278,7 +278,7 @@ class WriterOverrideTests(EngineCase):
             self.assertIn('"missing_knowledge"', out)
 
     def test_unknown_agent_or_bad_fields_are_rejected(self):
-        for bad in ({"agent": "no-such-writer", "posts": 4, "since": "2026-12-11"},
+        for bad in ({"agent": "Not A Name.md", "posts": 4, "since": "2026-12-11"},
                     {"agent": self.SPECIALIST, "posts": -1, "since": "2026-12-11"},
                     {"agent": self.SPECIALIST, "posts": 4, "since": "soon"}):
             d = self.profiles({"benjis": {"writer_override": bad}})
@@ -290,6 +290,7 @@ class WriterOverrideTests(EngineCase):
         import yaml
         wo = yaml.safe_load((BRANDS / "benjis/profile.yml").read_text())["writer_override"]
         self.assertEqual((wo["agent"], wo["posts"]), (self.SPECIALIST, 4))
+        self.assertTrue((REPO / "agents" / f"{wo['agent']}.md").is_file())
 
 
 class GreenBuildingWriterAgentTests(unittest.TestCase):
