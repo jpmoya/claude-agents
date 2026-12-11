@@ -116,7 +116,7 @@ def slug(value):
 
 
 # Only insights with both a question and an answer are queued, unless --all-ranked: then a row without an example
-# takes its question from its topic and its takeaway from the brand's angle (text already in the table, no new facts).
+# takes its question from its topic and its takeaway from the angle column (text already in the table, no new facts).
 insights = []
 for row in rows[:50]:
     example = examples.get(row["rank"])

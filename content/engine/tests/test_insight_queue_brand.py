@@ -6,7 +6,7 @@ request is compared byte for byte with the pre-#874 script (fixtures/pre-874/pus
 of the script as it was on main before #874), through a fake curl that records its argv.
 AC 4: the rendered weekly prompt for every profile, and agents/blog-writer.md, put the brand on both queue calls.
 """
-import json, re, shutil, stat, sys, unittest
+import json, re, shutil, stat, subprocess, sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -126,6 +126,16 @@ class PushInsightQueueBrandTests(EngineCase):
             self.assertTrue(item["question"].startswith("What should office managers know about "), item["id"])
             self.assertTrue(item["takeaway"].strip(), item["id"])
             self.assertTrue(item["evidence"], item["id"])
+
+    def test_script_parses_under_bash_3_2_so_the_python_heredoc_has_no_apostrophe(self):
+        # macOS /bin/bash 3.2 scans the body of $( ... ) for quotes: an apostrophe in a python comment inside the
+        # SNAPSHOT heredoc makes the whole script fail to parse there. Guard: no comment line in that block has one.
+        lines = PUSH.read_text().splitlines()
+        start = next(i for i, l in enumerate(lines) if l.startswith('SNAPSHOT="$(python3'))
+        end = next(i for i in range(start + 1, len(lines)) if lines[i] == "PY")
+        self.assertEqual([l for l in lines[start + 1:end] if l.strip().startswith("#") and "'" in l], [])
+        r = subprocess.run(["bash", "-n", str(PUSH)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_all_ranked_run_posts_every_row_to_the_brand_queue(self):
         self.seed_at("benjis-content-engine/docs/research/seed-insights.md", BENJIS_SEED)
