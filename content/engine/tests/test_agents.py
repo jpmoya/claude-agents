@@ -116,7 +116,7 @@ INVENTORY = [
     ("blog-publisher.md", "leave it failing and report it. Do not stuff keywords", "agent",
      "the failing claim goes through the writer-publisher resolution loop in Step 3, never to JP"),
     ("blog-publisher.md", "if a claim is unverified, do not merge, stop and report it", "agent",
-     "goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP"),
+     "An unverified claim goes through the resolution loop in Step 3 (writer rewrite, one round, then drop the sentence or skip the post), never to JP"),
     # no hold or report to JP for non-JP-only items: tells, hero, repeat photo, Phase B, skipping the row
     ("blog-writer.md", "JP can skip it on the page", "agent", "so the next run would pick it up again."),
     ("blog-publisher.md", "and ask JP once", "agent", "skip the post for the week (open no PR, schedule no social). Do not ask JP."),
@@ -168,6 +168,51 @@ class AgentProfileTests(unittest.TestCase):
         for field in ("photos.drive_folder_id", "photos.stock_policy", "buffer.token_keychain", "buffer.slots",
                       "timezones.social", "domain", "alt_text.banned_words", "requires_image"):
             self.assertIn(field, p, field)
+
+
+
+class LinkRuleTests(unittest.TestCase):
+    """A failed link (404, 403/429 bot protection, a source or serviceLink that fails) never holds, never asks JP,
+    never skips the post: one writer round, then the link is removed and the post publishes."""
+    FILES = {"pub": REPO / "agents/blog-publisher.md", "writer": REPO / "agents/blog-writer.md",
+             "weekly": REPO / "content/engine/prompts/weekly-run.md"}
+
+    def read(self, key):
+        return self.FILES[key].read_text()
+
+    def test_publisher_removes_failed_links_and_publishes(self):
+        pub = self.read("pub")
+        for needle in ("A link that fails goes through the link rule in Step 3: it is removed, and the post still publishes.",
+                       "- **Failed link** (any failing link, including HTTP 403 or 429 from bot protection",
+                       "remove the link. Keep its sentence only if the sentence still reads correctly without the link; "
+                       "otherwise drop the sentence. Then publish.",
+                       "Never hold it, never ask JP.",
+                       "A link never causes a skip.",
+                       "it never holds the post and never goes to JP"):
+            self.assertIn(needle, pub)
+
+    def test_a_failed_link_is_never_a_skip_or_a_hold(self):
+        pub, wr, wk = self.read("pub"), self.read("writer"), self.read("weekly")
+        self.assertIn("never holds the post for a link", wr)
+        self.assertIn("the publisher removes the link", wr)
+        self.assertIn("a link never causes a skip", wk)
+        self.assertIn("a link that still fails after the writer's round is removed while the post publishes", wk)
+        self.assertIn("A sentence or link the publisher removes is not a hold", wk)
+        for key, text in (("pub", pub), ("writer", wr), ("weekly", wk)):
+            self.assertNotIn("the post does not publish", text, key)  # the old link-failure stop
+            self.assertNotIn("drops the sentence.", text, key)  # the old writer line, now names the link
+            self.assertNotIn("skip the post or drop", text, key)
+
+    def test_403_from_bot_protection_is_a_failed_link(self):
+        pub, wr, wk = self.read("pub"), self.read("writer"), self.read("weekly")
+        self.assertIn("HTTP 403 or 429 from bot protection", pub)
+        self.assertIn("403 or 429 to automation", wr)
+        self.assertIn("403 from bot protection", wk)
+
+    def test_writer_and_publisher_agree_on_one_round(self):
+        self.assertIn("one revision round maximum", self.read("pub").lower())
+        self.assertIn("one round only", self.read("writer").lower())
+        self.assertIn("one revision round", self.read("weekly").lower())
 
 
 if __name__ == "__main__":
