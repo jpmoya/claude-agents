@@ -1,0 +1,151 @@
+# Industry sources for the fortnightly intel run (content/engine/industry_intel.py). Data only.
+# Read by the engine; never published. Every source states why it is listed (`why`).
+# scrape: true  -> fetched (robots.txt honoured, >=1 s per host, sitemap discovery only).
+# scrape: false -> never fetched; `reason` says why (a robots.txt block counts as blocked).
+# kind: competitor | supplier | thought_leader | standards
+store_dir: ~/.local/share/content-engine/industry/benjis
+
+cadence:
+  anchor: 2026-12-14            # first on-week Monday; runs on every 14th day after it (UTC clock)
+  every_days: 14
+
+limits:
+  max_new_per_source: 25        # new pages stored per source per run
+  min_text_chars: 300           # thinner pages are counted and skipped
+  max_text_chars: 60000         # stored text is cut here
+
+# Words that make a post "plant-related" for the digest and the engagement ranking (case-insensitive, whole word).
+plant_terms: [plant, plants, planter, planters, foliage, tropical, succulent, orchid, fern, ficus, pothos, "snake plant",
+              "living wall", "green wall", biophilic, biophilia, houseplant, "office plant", greenery, interiorscape,
+              interiorscaping, plantscape, plantscaping, horticulture, "plant care"]
+
+sources:
+  - key: jomo
+    name: JOMO Studio
+    kind: competitor
+    url: https://www.jomostudio.com
+    why: Houseplant retailer with a care-guide blog; competes for the same plant-care search traffic.
+    scrape: true
+  - key: plantpros
+    name: PlantPros
+    kind: competitor
+    url: https://www.plantpros.com
+    why: Commercial and residential plant service franchise; direct service competitor.
+    scrape: true
+  - key: greenspace
+    name: Greenspace Plants
+    kind: competitor
+    url: https://www.greenspaceplants.com
+    why: Commercial interior plant service; direct competitor on office work.
+    scrape: true
+  - key: planterra
+    name: Planterra
+    kind: competitor
+    url: https://planterra.com
+    why: Commercial interior plantscape provider with lighting and care guides; direct competitor.
+    scrape: true
+  - key: odel
+    name: Odel Plants
+    kind: competitor
+    url: https://www.odelplants.com
+    why: Plant design and maintenance supplier with a blog; competes on office plant programs.
+    scrape: true
+  - key: ambius
+    name: Ambius
+    kind: competitor
+    url: https://www.ambius.com
+    why: Largest national interior plant service; main benchmark for office plant programs.
+    scrape: false
+    reason: "robots.txt returns HTTP 403 (checked 2026-12-11); treated as blocked, same rule as the blog ingest. Not scraped."
+  - key: justplants
+    name: JUSTPLANTS
+    kind: competitor
+    url: https://justplants.ca
+    why: Canadian plant retailer and service provider; competes in the Canadian market.
+    scrape: true
+  - key: alphaplantes
+    name: Alphaplantes
+    kind: competitor
+    url: https://alphaplantes.com
+    why: Plant service and rental provider with blog content; Canadian and US market overlap.
+    scrape: true
+  - key: coconutgrove
+    name: Coconut Grove
+    kind: competitor
+    url: https://www.coconutgrove.ca
+    why: Canadian plant and landscape service with blog content; regional service competitor.
+    scrape: true
+  - key: botanybay
+    name: Botany Bay Landscape Services
+    kind: competitor
+    url: https://www.botanybay.ca
+    why: Canadian landscape and plant service; regional competitor for maintenance contracts.
+    scrape: true
+  - key: valleyview
+    name: Valley View Gardens
+    kind: supplier
+    url: https://www.valleyviewgardens.com
+    why: Benji's grower supplier; new plant and product news affects what can be sourced.
+    scrape: true
+  - key: sheridan
+    name: Sheridan Nurseries
+    kind: supplier
+    url: https://www.sheridannurseries.com
+    why: Canadian nursery supplier; species availability and trade news.
+    scrape: true
+  - key: countrytropicals
+    name: Country Tropicals
+    kind: supplier
+    url: https://www.countrytropicals.com
+    why: Tropical plant grower supplier; species and sourcing news.
+    scrape: true
+  - key: fitwel
+    name: Fitwel
+    kind: standards
+    url: https://www.fitwel.org
+    why: Building health certification; its views of nature and plants feed the workplace wellness offer.
+    scrape: true
+  - key: iwbi-well
+    name: IWBI (WELL Building Standard)
+    kind: standards
+    url: https://www.wellcertified.com
+    why: WELL biophilia and air quality criteria; buyers ask about them.
+    scrape: true
+  - key: terrapin
+    name: Terrapin Bright Green
+    kind: thought_leader
+    url: https://www.terrapinbrightgreen.com
+    why: Biophilic design research and the economics of biophilia; source for benefit claims.
+    scrape: true
+  - key: greenplants
+    name: Green Plants for Green Buildings
+    kind: thought_leader
+    url: https://greenplantsforgreenbuildings.org
+    why: Industry body on plants in buildings; publishes research and case material.
+    scrape: true
+
+# Platforms: never scraped. Each row records why, so the digest can say what is missing.
+social:
+  - platform: instagram
+    status: blocked
+    reason: "Meta terms and robots rules prohibit scraping; no public API shows other accounts' engagement without their login."
+  - platform: facebook
+    status: blocked
+    reason: "Meta terms prohibit scraping; the Graph API shows engagement only for pages we manage."
+  - platform: linkedin
+    status: blocked
+    reason: "LinkedIn robots and terms prohibit scraping; no public engagement API."
+  - platform: tiktok
+    status: blocked
+    reason: "No public API for other accounts' engagement; terms prohibit scraping."
+  - platform: x
+    status: blocked
+    reason: "Engagement data is paid API only; not scraped."
+  - platform: youtube
+    status: needs_api_key
+    reason: "youtube.com robots.txt disallows /feeds/videos.xml, so the channel RSS route is closed. Needs a YouTube Data API v3 key (not created; JP to approve)."
+
+youtube:
+  channel_ids: []               # add UC... channel IDs of competitors or suppliers that publish video
+  lookback_days: 180
+  top_n: 10
