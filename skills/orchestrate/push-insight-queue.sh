@@ -10,7 +10,13 @@
 # Reuses the same host config and bearer token as push-learnings.sh (STATUS_PUSH_URL /
 # STATUS_PUSH_TOKEN in ~/.claude/pipeline/config.local.sh). The endpoint is derived from the beat URL.
 #
-# Usage: push-insight-queue.sh [--dry-run] [--brand <b>] [path-to-seed-insights.md]
+# Usage: push-insight-queue.sh [--dry-run] [--all-ranked] [--brand <b>] [path-to-seed-insights.md]
+#   --all-ranked the weekly engine run's form (content/engine/run-blog.sh, every run). Queues every ranked row of the
+#                table, not only the rows with a seed example. A row with no example gets its question from its
+#                topic and its takeaway from the brand's angle (the table's own text, no new facts); the blog-writer
+#                still researches the post and a person approves each item on the status page before it is written.
+#                Without the flag the output is unchanged from before #874 (only rows with an example), so the
+#                byte-identical contract for the benjis request still holds.
 #   --brand <b>  the brand profile (content/brands/<b>), default benjis. The seed path defaults to the profile's
 #                seed_file (relative to ~/dev, read through content/engine/profile.py); an explicit path wins.
 #                The request gets ?brand=<b> only when <b> is not benjis, so the benjis push is the same request
@@ -24,12 +30,14 @@
 
 DEFAULT_BRAND=benjis
 DRY_RUN=0
+ALL_RANKED=0
 BRAND=$DEFAULT_BRAND
 FILE=""
-usage() { echo "usage: push-insight-queue.sh [--dry-run] [--brand <b>] [path-to-seed-insights.md]" >&2; exit 2; }
+usage() { echo "usage: push-insight-queue.sh [--dry-run] [--all-ranked] [--brand <b>] [path-to-seed-insights.md]" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --all-ranked) ALL_RANKED=1 ;;
     --brand) [ $# -ge 2 ] || usage; BRAND=$2; shift ;;
     --brand=*) BRAND=${1#--brand=} ;;
     -*) usage ;;
@@ -66,13 +74,14 @@ if [ ! -f "$FILE" ]; then
   exit 2
 fi
 
-SNAPSHOT="$(python3 -I - "$FILE" <<'PY'
+SNAPSHOT="$(python3 -I - "$FILE" "$ALL_RANKED" <<'PY'
 import datetime
 import json
 import re
 import sys
 
 path = sys.argv[1]
+all_ranked = sys.argv[2] == "1"
 text = open(path, encoding="utf-8").read()
 
 # Ranked table: "| 1 | Topic | Status | Evidence | Angle |" (the header and separator rows have no digit rank).
@@ -106,12 +115,19 @@ def slug(value):
     return s[:50].strip("-")
 
 
-# Only insights with both a question and an answer are queued; the rest wait until they are written.
+# Only insights with both a question and an answer are queued, unless --all-ranked: then a row without an example
+# takes its question from its topic and its takeaway from the angle column (text already in the table, no new facts).
 insights = []
 for row in rows[:50]:
     example = examples.get(row["rank"])
     if not example or not example["question"] or not example["takeaway"]:
-        continue
+        if not all_ranked or not row["topic"] or not row["angle"]:
+            continue
+        title = row["topic"]
+        example = {
+            "question": "What should office managers know about " + title[:1].lower() + title[1:] + "?",
+            "takeaway": row["angle"].rstrip(".") + ".",
+        }
     evidence = [part.strip() for part in row["evidence"].split(";") if part.strip()]
     insights.append({
         "id": f"seed-{row['rank']:02d}-{slug(row['topic'])}",

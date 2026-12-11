@@ -6,7 +6,7 @@ request is compared byte for byte with the pre-#874 script (fixtures/pre-874/pus
 of the script as it was on main before #874), through a fake curl that records its argv.
 AC 4: the rendered weekly prompt for every profile, and agents/blog-writer.md, put the brand on both queue calls.
 """
-import json, re, shutil, stat, sys, unittest
+import json, re, shutil, stat, subprocess, sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -108,6 +108,43 @@ class PushInsightQueueBrandTests(EngineCase):
         argv = self.calls()[0]
         self.assertEqual(argv[-1], ENDPOINT + "?brand=field-services")
         self.assertEqual(self.body(argv)["insights"][0]["id"], "seed-01-winter-heating-dry-air-and-office-plants")
+
+    def test_all_ranked_queues_every_ranked_row_and_keeps_the_seed_examples_unchanged(self):
+        # The weekly run's --all-ranked: all 12 ranked rows of the benjis table, not only the 5 with a seed example.
+        # Rows 1 to 5 are exactly what the default (pre-#874 contract) output carries.
+        r = self.push(PUSH, "--dry-run", str(BENJIS_SEED))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        default = json.loads(r.stdout)["insights"]
+        r = self.push(PUSH, "--dry-run", "--all-ranked", str(BENJIS_SEED))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ranked = json.loads(r.stdout)["insights"]
+        self.assertEqual(len(default), 5)
+        self.assertEqual(len(ranked), 12)
+        self.assertEqual([i["rank"] for i in ranked], list(range(1, 13)))
+        self.assertEqual(ranked[:5], default)
+        for item in ranked[5:]:
+            self.assertTrue(item["question"].startswith("What should office managers know about "), item["id"])
+            self.assertTrue(item["takeaway"].strip(), item["id"])
+            self.assertTrue(item["evidence"], item["id"])
+
+    def test_script_parses_under_bash_3_2_so_the_python_heredoc_has_no_apostrophe(self):
+        # macOS /bin/bash 3.2 scans the body of $( ... ) for quotes: an apostrophe in a python comment inside the
+        # SNAPSHOT heredoc makes the whole script fail to parse there. Guard: no comment line in that block has one.
+        lines = PUSH.read_text().splitlines()
+        start = next(i for i, l in enumerate(lines) if l.startswith('SNAPSHOT="$(python3'))
+        end = next(i for i in range(start + 1, len(lines)) if lines[i] == "PY")
+        self.assertEqual([l for l in lines[start + 1:end] if l.strip().startswith("#") and "'" in l], [])
+        r = subprocess.run(["/bin/bash", "-n", str(PUSH)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_all_ranked_run_posts_every_row_to_the_brand_queue(self):
+        self.seed_at("benjis-content-engine/docs/research/seed-insights.md", BENJIS_SEED)
+        r = self.push(PUSH, "--all-ranked", "--brand", "benjis")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = self.calls()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][-1], ENDPOINT)
+        self.assertEqual(len(self.body(calls[0])["insights"]), 12)
 
     def test_dry_run_with_a_brand_makes_no_network_call(self):
         self.seed_at("benjis-content-engine/docs/research/field-services/seed-insights.md", FS_SEED)

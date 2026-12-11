@@ -48,6 +48,49 @@ class WrapperCase(EngineCase):
         return self.run_cmd([RUN_BLOG, *args], **env)
 
 
+class InsightQueueRefreshTests(WrapperCase):
+    """Every engine run refreshes the status page's insight queue before the gate: the weekly run calls the push
+    with --all-ranked, even on a day the gate closes, and a failing push never stops the run."""
+
+    def setUp(self):
+        super().setUp()
+        self.engine = self.tmp / "engine"
+        shutil.copytree(ENGINE, self.engine, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        self.calls = self.tmp / "calls"
+        self.push = stub(self.tmp / "bin/push", f'echo "PUSH $*" >> "{self.calls}"; exit ${{PUSH_EXIT:-0}}')
+        self.claude = stub(self.tmp / "bin/claude", f'echo CLAUDE >> "{self.calls}"')
+
+    def run_blog(self, now, push_exit=0):
+        r = self.run_cmd([self.engine / "run-blog.sh", "--brand", "benjis"], CLAUDE_BIN=self.claude, BLOG_GATE_NOW=now,
+                         BLOG_ALLOW_CLOCK_OVERRIDE=1, CONTENT_PROFILES_DIR=self.profiles(), INSIGHT_PUSH_BIN=self.push,
+                         PUSH_EXIT=push_exit)
+        lines = self.calls.read_text().splitlines() if self.calls.exists() else []
+        return r, lines
+
+    def test_open_gate_pushes_all_ranked_before_claude(self):
+        r, lines = self.run_blog("2026-11-30 09:10")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(lines, ["PUSH --all-ranked --brand benjis", "CLAUDE"])
+
+    def test_closed_gate_still_refreshes_the_queue_and_skips_claude(self):
+        r, lines = self.run_blog("2026-12-01 09:10")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(lines, ["PUSH --all-ranked --brand benjis"])
+
+    def test_failed_push_is_reported_and_the_run_goes_on(self):
+        r, lines = self.run_blog("2026-11-30 09:10", push_exit=1)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(lines, ["PUSH --all-ranked --brand benjis", "CLAUDE"])
+        routes = [e.get("event", {}).get("tags", {}).get("route") for e in self.events()]
+        self.assertIn("run-blog.sh", routes)
+
+    def test_dry_run_does_not_push(self):
+        r = self.run_cmd([self.engine / "run-blog.sh", "--brand", "benjis", "--dry-run"], INSIGHT_PUSH_BIN=self.push,
+                         BLOG_GATE_NOW="2026-11-30 09:10", CONTENT_PROFILES_DIR=self.profiles())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(self.calls.exists())
+
+
 class DisabledProfileTests(WrapperCase):
     def test_non_dry_disabled_profile_exits_0_without_starting_claude(self):
         marker = self.tmp / "claude-called"
