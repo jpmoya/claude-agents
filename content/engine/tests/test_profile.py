@@ -7,6 +7,12 @@ from helpers import BRANDS, DELETE, ENGINE, PINNED, REPO, EngineCase  # noqa: E4
 
 PROFILE = ENGINE / "profile.py"
 
+# #933: the pages search engines index, one per service (checked live 2026-12-11; twins canonicalise to these).
+# Not allowed: /services/plant-maintenance, /services/plant-design, /plant-maintenance-team (canonical to
+# /plant-maintenance) and /artificial-plants-toronto (noindex).
+SERVICE_LINKS = ["/plant-maintenance", "/services/seasonal", "/plant-installation", "/office-plant-rental",
+                 "/design", "/biophilic-design", "/green-walls-toronto", "/services/artificial-plants", "/why-plants"]
+
 
 class ProfileTests(EngineCase):
     def load(self, brand, **env):
@@ -48,10 +54,7 @@ class ProfileTests(EngineCase):
         self.assertEqual(ph["stock_policy"], "unsplash-fallback")
         self.assertEqual(ph["stock_max_quarter_share"], 0.40)
         self.assertEqual(ph["relevance"], {"own_photo_service_post": 0.60, "own_photo_other_post": 0.70, "stock": 0.75})
-        self.assertEqual(p["service_links"], ["/services/plant-maintenance", "/services/plant-design", "/services/seasonal",
-                                              "/plant-installation", "/plant-maintenance-team", "/office-plant-rental",
-                                              "/design", "/biophilic-design", "/green-walls-toronto",
-                                              "/artificial-plants-toronto", "/why-plants"])
+        self.assertEqual(p["service_links"], SERVICE_LINKS)
         self.assertEqual(p["user_agent"], "benjis-content-engine")
         self.assertEqual(p["held_review_posts"], 0)
         d = p["derived"]
@@ -60,6 +63,25 @@ class ProfileTests(EngineCase):
         self.assertEqual(d["cadence_weekday_name"], "Monday")
         self.assertEqual(d["blog_url"], "https://www.benjis.com/blog")
         self.assertEqual(d["sitemap_url"], "https://www.benjis.com/sitemap.xml")
+
+    def test_every_service_link_is_on_the_indexed_list(self):  # #933 AC 6
+        p = self.load("benjis")
+        self.assertEqual([l for l in p["service_links"] if l not in SERVICE_LINKS], [])
+        self.assertEqual(len(p["service_links"]), len(set(p["service_links"])), "duplicate service_links")
+        self.assertEqual(p["fallback_link"], "/contact")
+
+    def test_noindex_and_twin_pages_are_not_service_links(self):  # #933 AC 1, AC 6
+        links = self.load("benjis")["service_links"]
+        for bad in ("/artificial-plants-toronto", "/services/plant-maintenance", "/services/plant-design",
+                    "/plant-maintenance-team"):
+            self.assertNotIn(bad, links)
+
+    def test_the_indexed_list_check_rejects_a_noindex_page(self):  # #933 AC 6, negative case
+        d = self.profiles({"benjis": {"service_links": SERVICE_LINKS + ["/artificial-plants-toronto"]}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 0, r.stderr)  # profile.py only checks the list is non-empty
+        off = [l for l in json.loads(r.stdout)["service_links"] if l not in SERVICE_LINKS]
+        self.assertEqual(off, ["/artificial-plants-toronto"])
 
     def test_field_services_skeleton(self):
         p = self.load("field-services")

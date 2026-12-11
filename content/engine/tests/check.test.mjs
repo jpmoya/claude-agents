@@ -29,10 +29,10 @@ function site(body) {
 const run = (args, env = {}) =>
   spawnSync("node", [CHECK, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 const line = (out, id) => out.split("\n").find((l) => l.includes(` ${id} `)) || "";
-const demoPost = POST.replace("[Talk to Benji's about plant maintenance →](/services/plant-maintenance)", "[Book a demo →](/demo)");
+const demoPost = POST.replace("[Talk to Benji's about plant maintenance →](/plant-maintenance)", "[Book a demo →](/demo)");
 
 test("fixture post carries the benjis CTA", () => {
-  assert.match(POST, /\[Talk to Benji's about plant maintenance →\]\(\/services\/plant-maintenance\)/);
+  assert.match(POST, /\[Talk to Benji's about plant maintenance →\]\(\/plant-maintenance\)/);
 });
 
 test("no --brand is the benjis profile", () => {

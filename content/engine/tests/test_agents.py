@@ -34,7 +34,7 @@ INVENTORY = [
     ("blog-writer.md", "only \"40+ years in business\" and \"500+ spaces serviced\"", "rules.md",
      "only \"40+ years in business\" and \"500+ spaces serviced\""),
     ("blog-writer.md", "Pick the one live page on benjis.com", "profile.yml", "service_links:"),
-    ("blog-writer.md", "`/green-walls-toronto`, `/artificial-plants-toronto`", "profile.yml", "- /artificial-plants-toronto"),
+    ("blog-writer.md", "`/green-walls-toronto`, `/artificial-plants-toronto`", "profile.yml", "- /services/artificial-plants"),
     ("blog-writer.md", "Artificial plants and green walls: only link the Toronto pages", "rules.md",
      "only link the Toronto pages"),
     ("blog-writer.md", "says how Benji's team helps", "rules.md", "how Benji's team helps"),

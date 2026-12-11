@@ -4,7 +4,7 @@ PASS  C3 4-6 H2 sections  [6]
 PASS  C4 every H2 is a question
 PASS  C5 at most one em/en dash in the file  [0]
 FAIL  C6 closing CTA 'Book a demo →' links /demo  [missing]
-PASS  C7 at least one internal link besides the CTA  [/plant-maintenance /services/plant-maintenance]
+PASS  C7 at least one internal link besides the CTA  [/plant-maintenance]
 PASS  F1 frontmatter has title
 PASS  F1 frontmatter has description
 PASS  F1 frontmatter has date
