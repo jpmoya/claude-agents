@@ -134,7 +134,7 @@ class PushInsightQueueBrandTests(EngineCase):
         start = next(i for i, l in enumerate(lines) if l.startswith('SNAPSHOT="$(python3'))
         end = next(i for i in range(start + 1, len(lines)) if lines[i] == "PY")
         self.assertEqual([l for l in lines[start + 1:end] if l.strip().startswith("#") and "'" in l], [])
-        r = subprocess.run(["bash", "-n", str(PUSH)], capture_output=True, text=True)
+        r = subprocess.run(["/bin/bash", "-n", str(PUSH)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_all_ranked_run_posts_every_row_to_the_brand_queue(self):
