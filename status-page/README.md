@@ -435,7 +435,10 @@ that was built. The push is run by hand (`--dry-run` prints the JSON without any
 ## Insights queue tab
 
 The backlog of insights waiting for blog-writer. `skills/orchestrate/push-insight-queue.sh` reads the ranked
-topics in `benjis-content-engine/docs/research/seed-insights.md` and POSTs them to `POST /insights/queue/push`
+topics in `benjis-content-engine/docs/research/seed-insights.md` and POSTs them to `POST /insights/queue/push`. Every
+engine run (`content/engine/run-blog.sh`, before its gate) pushes it with `--all-ranked`, so all ranked topics are
+queued after each content refresh; a topic without a seed example takes its question from the topic and its takeaway
+from the angle, and a person approves it on this page
 (bearer `TOKEN_MAC`/`TOKEN_VM`, same rate limiter; `--dry-run` prints the JSON with no network call). The push only
 replaces the list of insights, under KV key `insights:queue:items`. Decisions live under a separate key,
 `insights:queue:state`, written only by the decide and written routes, so a re-push never resets them.

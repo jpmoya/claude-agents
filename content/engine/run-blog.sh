@@ -55,6 +55,16 @@ FROM="$(tt $((NOW - CUT*86400)) %F)"
 say() { if [ "$DRY" = 1 ]; then echo "$*"; else echo "== $(date -u +%FT%TZ) $*" >> "$LOG"; fi; }
 closed() { say "gate closed: $1"; exit 0; }
 
+# Insight queue refresh, on every run and before the gate (#insight-queue): the status page's queue is rebuilt from the
+# brand's seed file each time the engine runs, so it fills itself after a content refresh instead of depending on a
+# hand push. The push replaces only the items; approve/skip decisions and written marks survive it. Not in dry-run.
+# Non-fatal: a failed push is reported and the run goes on (the queue keeps its last snapshot).
+if [ "$DRY" != 1 ]; then
+  if ! "${INSIGHT_PUSH_BIN:-$ENGINE/../../skills/orchestrate/push-insight-queue.sh}" --all-ranked --brand "$P_BRAND" >> "$LOG" 2>&1; then
+    report "insight queue push failed (push-insight-queue.sh --all-ranked --brand $P_BRAND)"
+  fi
+fi
+
 # this brand's lines in the run log: RAN (a daily line today), PUBLISHED (dates of published lines), PUBCOUNT
 runlog_facts() {
   [ -f "$RUNLOG" ] || { echo "RAN=0 PUBCOUNT=0 PUBLISHED=''"; return 0; }
