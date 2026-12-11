@@ -10,10 +10,10 @@ the profile's `service_links` say so.
 
 | Standard | Credit or strategy | How a green roof counts |
 |---|---|---|
-| LEED v4.1 SS Heat Island Reduction (BD+C, up to 2 points) | Roof measure | Vegetated roof area divided by 0.75 in the formula (counts as about 1.33x its area); plants "native or adapted" |
+| LEED v4.1 SS Heat Island Reduction (BD+C, up to 2 points) | Roof measure | Vegetated roof area divided by 0.75 in the formula (so it counts for more than its area: about 1.33x, our arithmetic, not a USGBC figure); plants "native or adapted" |
 | LEED v4.1 O+M Heat Island Reduction (1 point) | Roof measure | Factor 0.50; new roofs need "full vegetative cover within 3-years" and a maintenance programme |
 | LEED v4.1 SS Open Space (1 point) | Vegetation share | "Extensive or intensive vegetated roofs that are physically accessible can be used toward the minimum 25% vegetation requirement" |
-| LEED v4.1 SS Protect or Restore Habitat (1 to 2 points) | Restored area | "Vegetated roof surfaces may be included if the plants are native or adapted and provide habitat." v4.1 beta guide: either intensive or extensive roofs, if plants support local wildlife; can count for both Habitat and Heat Island |
+| LEED v4.1 SS Protect or Restore Habitat (1 to 2 points) | Restored area | "Vegetated roof surfaces may be included if the plants are native or adapted and provide habitat." v4.1 beta guide: either intensive or extensive roofs, if plants support local wildlife (L14, not citable) |
 | LEED v4.1 SS Rainwater Management (1 to 3 points) | LID / green infrastructure | January 2020 PDF lists "installing a vegetated roof" as acceptable; current library text gives no examples |
 | LEED v5 SSc5 Heat Island Reduction (1 to 2 points) | Roof measure | Same 0.75 factor; "Install a vegetated roof using native or adapted plant species." Parking cover may be a vegetated roof |
 | LEED v5 SSc1 Biodiverse Habitat (1 to 2 points) | Restored area | "Engineered growing medium for vegetated roofs are exempt from the soil restoration requirements" (implies they count) |
@@ -37,7 +37,9 @@ the profile's `service_links` say so.
 ## Proof points
 
 - LEED is where green roofs earn the most named credit: heat island, open space, habitat and (v4.1) rainwater.
-- The same roof can support more than one LEED credit (v4.1 guide: Habitat and Heat Island).
+- In LEED v4.1, Protect or Restore Habitat allows vegetated roofs in the restored area, and Heat Island Reduction counts
+  vegetated roof area (both in L12). Whether one roof area may be claimed in both at once is stated only in a beta guide
+  copy we could not trace to an official URL (L14): UNVERIFIED, do not claim it.
 - For Fitwel and WELL, a green roof matters for people only if occupants can use it.
 
 ## Limits

@@ -24,7 +24,7 @@ user agent (a browser user agent got 403). Cite the API URL in posts; the publis
 | F9 | 12894028540052 | Heat Island Mitigation (green roofs, green walls; Option 3 credit-level inconsistency) | 2026-02-23 | API 200 |
 | F10 | 12894108198292 | Main Building Entrance ("street trees and/or planters") | 2025-02-05 | API 200 |
 | F11 | 12913544274836 | Support Biodiversity (native plants) | 2026-02-24 | API 200 |
-| F12 | 14200769743764, 14205535776020, 14205260895252, 12913092516628, 14205098246548 | Senior Housing Therapeutic Garden, Indoor Walking Path, Corridor Design; Wayfinding; Room Design Features | 2025-02-04 and later | API 200 |
+| F12 | 14200769743764, 14205535776020, 14205260895252, 14401375078420, 14205098246548 | Senior Housing Therapeutic Garden, Indoor Walking Path, Corridor Design; Wayfinding; Room Design Features | 2025-02-04 and later | API 200 |
 | F13 | 14321080008340 | Community Site Natural Elements ("living walls") | 2025-01-31 | API 200 |
 | F14 | 48818853118612 | v2.1 still available for eligible projects | 2026-05-06 | API 200 |
 | F15 | 13615349883924 | v3 global launch June 4, 2024 | 2024-12-13 | API 200 |
@@ -121,6 +121,8 @@ Blocked or missing:
 | https://vancouver.ca/home-property-development/green-rainwater-infrastructure-policies-and-reports.aspx | 403 (Cloudflare bot check) |
 | https://vancouver.ca/green-vancouver/climate-adaptation-and-rainwater-management.aspx | 403 |
 | https://council.vancouver.ca/20190723/documents/p10.pdf | 403 |
+| https://vancouver.ca/home-property-development/rainwater-management.aspx | 403 (found by a second search, 2026-12-11) |
+| https://council.vancouver.ca/20240611/documents/r3.pdf | 403 (council report 2024-05-10, rainwater requirements) |
 | vancouver.ca rainwater bulletin and green infrastructure manual PDFs | 403 (filenames guessed, never read) |
 | LEED v4.1 and v5 reference guides | Paid; not read |
 

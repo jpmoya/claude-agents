@@ -23,7 +23,8 @@ wins over this note; this note does not change it.
   used>`.
 - The last `##` section says how the brand's team helps, in what the team does (rules.md), then one CTA line in the
   profile's `cta.label` style linking to `serviceLink`.
-- At most one em dash in the whole file (Benji's: aim for none) and none in frontmatter.
+- No em or en dashes for Benji's (JP's rule). The generic checker allows one in the body and none in frontmatter;
+  other brands follow their own rules.md.
 - A sources list at the end (or in the frontmatter comments): every statistic and every standard requirement with a
   named source and URL, each one a source the publisher can open (see `sources.md`, "Cite" guidance).
 

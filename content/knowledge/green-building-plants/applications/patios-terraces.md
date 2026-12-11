@@ -36,5 +36,5 @@ Checked 2026-12-11. Facts come from `../certification/{fitwel,well,leed}.md`; so
   decides".
 - Outdoor plant work in Canada is seasonal. WELL M07.1 asks outdoor-only restorative spaces to work year-round. Do not
   claim year-round greenery outdoors in Toronto or Vancouver.
-- Exterior planters for a project are a Toronto service per the existing service page review; check rules.md and the
-  profile's service links before naming a service or city.
+- Before naming a brand service or city for outdoor planting, check rules.md and the profile's `service_links`; this
+  knowledge base does not define the brand's service area.

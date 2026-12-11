@@ -31,8 +31,10 @@ articles or white papers on the topic. How to write with it: `skills/green-build
 
 ## The six facts that matter most
 
-1. No standard certifies a building because it has plants, and none requires plants specifically. Water features and
-   nature views are always alternatives.
+1. No standard certifies a building because it has plants, and none requires plants to certify. The indoor nature
+   criteria (Fitwel Views of Nature, WELL M02 and M09.1) accept water features or nature views instead. Some optional
+   outdoor credits do require vegetation (Fitwel Restorative Garden and Fruit or Vegetable Garden, WELL N12, LEED
+   Open Space and Habitat).
 2. Fitwel v3: indoor plants are a partial-credit option under Views of Nature. A plant is at least 12 in tall with its
    pot, visible at 42 in, and 60% of regularly occupied floor area must be within 20 ft of a qualifying element.
 3. WELL v2: M02 (precondition) asks for plants, water or nature views among other natural elements; M09.1 asks that

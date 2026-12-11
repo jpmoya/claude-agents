@@ -18,8 +18,8 @@ Checked 2026-12-11. Facts come from `../certification/{fitwel,well,leed}.md`; so
 - Fitwel and WELL both measure where plants sit relative to people, not how many plants there are. Fitwel measures
   floor area within 20 ft; WELL M09.1 counts seats with a sightline or within 33 ft. Different tests: plan the floor
   for the standard the project targets.
-- Plant height counts in Fitwel: 12 in minimum including the pot, and it must be visible at 42 in (roughly seated eye
-  level is the writer's gloss; the standard says only "visible at a minimum height of 42 inches").
+- Plant height counts in Fitwel: 12 in minimum including the pot, and it must be "visible at a minimum height of 42
+  inches". Do not explain what 42 inches represents; the standard does not say.
 - Tall partitions matter: Fitwel excludes views blocked by furniture partitions or permanent features above 42 in.
 - Hallways, corridors and elevator banks are not regularly occupied spaces in Fitwel v3. Plants there do not help the
   60% floor-area test.
