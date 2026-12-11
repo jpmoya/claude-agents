@@ -68,14 +68,20 @@ class ProfileTests(EngineCase):
         p = self.load("benjis")
         self.assertEqual([l for l in p["service_links"] if l not in SERVICE_LINKS], [])
         self.assertEqual(len(p["service_links"]), len(set(p["service_links"])), "duplicate service_links")
-        self.assertTrue(p["fallback_link"] == "/contact")
+        self.assertEqual(p["fallback_link"], "/contact")
 
-    def test_a_noindex_or_twin_service_link_is_off_the_indexed_list(self):  # #933 AC 6, negative case
-        for bad in ("/artificial-plants-toronto", "/services/plant-maintenance", "/services/plant-design"):
-            d = self.profiles({"benjis": {"service_links": SERVICE_LINKS + [bad]}})
-            r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
-            self.assertEqual(r.returncode, 0, r.stderr)  # profile.py only checks the list is non-empty
-            self.assertEqual([l for l in json.loads(r.stdout)["service_links"] if l not in SERVICE_LINKS], [bad])
+    def test_noindex_and_twin_pages_are_not_service_links(self):  # #933 AC 1, AC 6
+        links = self.load("benjis")["service_links"]
+        for bad in ("/artificial-plants-toronto", "/services/plant-maintenance", "/services/plant-design",
+                    "/plant-maintenance-team"):
+            self.assertNotIn(bad, links)
+
+    def test_the_indexed_list_check_rejects_a_noindex_page(self):  # #933 AC 6, negative case
+        d = self.profiles({"benjis": {"service_links": SERVICE_LINKS + ["/artificial-plants-toronto"]}})
+        r = self.run_cmd(["python3", "-I", PROFILE, "benjis"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.returncode, 0, r.stderr)  # profile.py only checks the list is non-empty
+        off = [l for l in json.loads(r.stdout)["service_links"] if l not in SERVICE_LINKS]
+        self.assertEqual(off, ["/artificial-plants-toronto"])
 
     def test_field_services_skeleton(self):
         p = self.load("field-services")
