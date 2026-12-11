@@ -69,18 +69,16 @@ photos:
     own_photo_other_post: 0.70
     stock: 0.75
 
-# live pages a post may name as serviceLink (last checked 2026-11-28; the publisher re-checks each live)
+# live pages a post may name as serviceLink: the pages search engines index, one per service (last checked 2026-12-11; the publisher re-checks each live)
 service_links:
-  - /services/plant-maintenance
-  - /services/plant-design
+  - /plant-maintenance
   - /services/seasonal
   - /plant-installation
-  - /plant-maintenance-team
   - /office-plant-rental
   - /design
   - /biophilic-design
   - /green-walls-toronto
-  - /artificial-plants-toronto
+  - /services/artificial-plants
   - /why-plants
 fallback_link: /contact
 

@@ -18,8 +18,8 @@ The seed row's `angle` is the Benji's angle (what care visits see, what an insta
   medical claims.
 - Client names never in body copy; attribute by role and company type only.
 - Artificial plants and green walls: Toronto-only; no fire-rated, certified, or UV-protected claims. When linking them,
-  only link the Toronto pages (`/green-walls-toronto`, `/artificial-plants-toronto`). Before publishing, confirm there
-  are no artificial-plant claims outside Toronto.
+  only link the Toronto pages (`/green-walls-toronto`, `/services/artificial-plants`). Before publishing, confirm
+  there are no artificial-plant claims outside Toronto.
 
 ## Vocabulary
 
@@ -35,7 +35,7 @@ The seed row's `angle` is the Benji's angle (what care visits see, what an insta
 - The last `##` section says how Benji's team helps with the problem or insight the post discusses, in what the team
   does: for example a seasonal assessment, monthly visits covering soil, repositioning, fertilizing and pest monitoring.
 - It ends with one CTA line in the profile's `cta.label` style, linking to `serviceLink`, for example
-  `[Talk to Benji's about plant maintenance →](/services/plant-maintenance)`.
+  `[Talk to Benji's about plant maintenance →](/plant-maintenance)`.
 
 ## Hero image (profile `photos`: brand-photos-first, unsplash-fallback)
 
