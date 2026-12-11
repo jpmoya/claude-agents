@@ -178,7 +178,7 @@ fi
 PROMPT="$(python3 -I "$ENGINE/profile.py" "$P_BRAND" --render "$ENGINE/prompts/weekly-run.md")" \
   || { say "prompt render failed, claude not started"; report "prompt render failed"; exit 1; }
 mkdir -p "$(dirname "$RUNLOG")"
-{ echo "== $(date -u +%FT%TZ) run ($P_BRAND)"; cd "$P_ENGINE_DIR" && "${CLAUDE_BIN:-claude}" -p "$PROMPT" --dangerously-skip-permissions; CRC=$?; echo "== exit $CRC"; } >> "$LOG" 2>&1
+{ echo "== $(date -u +%FT%TZ) run ($P_BRAND, writer $P_WRITER)"; cd "$P_ENGINE_DIR" && "${CLAUDE_BIN:-claude}" -p "$PROMPT" --dangerously-skip-permissions; CRC=$?; echo "== exit $CRC"; } >> "$LOG" 2>&1
 [ "${CRC:-1}" = 0 ] || report "claude -p weekly run exited ${CRC:-1} (cd $P_ENGINE_DIR)"
 eval "$(runlog_facts)"
 post_phase "$RUNLOG"

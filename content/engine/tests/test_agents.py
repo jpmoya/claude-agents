@@ -3,7 +3,7 @@ import re, sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import BRANDS, REPO, TESTS  # noqa: E402
+from helpers import BRANDS, ENGINE, REPO, TESTS, EngineCase  # noqa: E402
 
 PRE = TESTS / "fixtures/pre-873"
 AGENTS = ("blog-writer.md", "blog-publisher.md")
@@ -213,6 +213,107 @@ class LinkRuleTests(unittest.TestCase):
         self.assertIn("one revision round maximum", self.read("pub").lower())
         self.assertIn("one round only", self.read("writer").lower())
         self.assertIn("one revision round", self.read("weekly").lower())
+
+
+class WriterOverrideTests(EngineCase):
+    """writer_override in a profile routes the next N written posts to another writer agent, counted from the brand's
+    run log, then falls back to blog-writer by itself."""
+    SPECIALIST = "green-building-plants-writer"
+    RUNLOG = "dev/benjis-content-engine/pipeline/state/daily-autopublish-log.jsonl"
+
+    def setUp(self):
+        super().setUp()
+        self.dir = self.profiles({"benjis": {"writer_override": {"agent": self.SPECIALIST, "posts": 4,
+                                                                  "since": "2026-12-11"}}})
+
+    def written(self, n, brand="benjis", date="2026-12-15", result="pr_opened"):
+        return [{"date": date, "brand": brand, "run": "daily", "slug": f"post-{i}", "result": result}
+                for i in range(n)]
+
+    def writer(self, rows, brand="benjis"):
+        self.write_jsonl(self.home / self.RUNLOG, rows)
+        r = self.run_cmd(["python3", "-I", ENGINE / "profile.py", brand, "--writer"], CONTENT_PROFILES_DIR=self.dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()
+
+    def test_four_runs_pick_the_specialist_then_it_falls_back(self):
+        for n, left in ((0, 4), (1, 3), (2, 2), (3, 1)):
+            self.assertEqual(self.writer(self.written(n)), [self.SPECIALIST, str(left)], f"after {n} posts")
+        self.assertEqual(self.writer(self.written(4)), ["blog-writer", "0"])
+        self.assertEqual(self.writer(self.written(6)), ["blog-writer", "0"])
+
+    def test_no_run_log_means_the_whole_override_is_left(self):
+        r = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis", "--writer"], CONTENT_PROFILES_DIR=self.dir)
+        self.assertEqual(r.stdout.split(), [self.SPECIALIST, "4"])
+
+    def test_only_written_posts_of_this_brand_since_the_start_date_count(self):
+        rows = (self.written(4, brand="field-services") + self.written(4, date="2026-12-08")
+                + self.written(4, result="skipped") + self.written(4, result="no approved topic")
+                + [{"date": "2026-12-15", "brand": "benjis", "run": "publish", "slug": "x", "result": "published"}]
+                + [{"date": "2026-12-15", "brand": "benjis", "run": "daily", "result": "pr_opened"}])
+        self.assertEqual(self.writer(rows), [self.SPECIALIST, "4"])
+        self.assertEqual(self.writer(rows + self.written(1, result="held")), [self.SPECIALIST, "3"])
+        on_start = self.written(1, date="2026-12-11") + self.written(1, date="2026-12-10")
+        self.assertEqual(self.writer(on_start), [self.SPECIALIST, "3"])  # since is inclusive
+
+    def test_zero_posts_means_blog_writer(self):
+        d = self.profiles({"benjis": {"writer_override": {"agent": self.SPECIALIST, "posts": 0, "since": "2026-12-11"}}})
+        r = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis", "--writer"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.stdout.split(), ["blog-writer", "0"])
+
+    def test_a_profile_without_override_uses_blog_writer(self):
+        self.assertEqual(self.writer([], brand="field-services"), ["blog-writer", "0"])
+
+    def test_wrapper_shell_and_rendered_prompt_name_the_chosen_writer(self):
+        prompt = ENGINE / "prompts/weekly-run.md"
+        for n, agent in ((3, self.SPECIALIST), (4, "blog-writer")):
+            self.write_jsonl(self.home / self.RUNLOG, self.written(n))
+            sh = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis", "--shell"], CONTENT_PROFILES_DIR=self.dir)
+            self.assertIn(f"P_WRITER={agent}\n", sh.stdout)
+            out = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis", "--render", prompt],
+                               CONTENT_PROFILES_DIR=self.dir).stdout
+            self.assertIn(f"Run the {agent} agent (definition: {REPO}/agents/{agent}.md)", out)
+            self.assertIn(f"run the same writer ({agent}) once in revision mode", out)
+            self.assertIn(f'"writer":"{agent}"', out)
+            self.assertIn('"missing_knowledge"', out)
+
+    def test_unknown_agent_or_bad_fields_are_rejected(self):
+        for bad in ({"agent": "Not A Name.md", "posts": 4, "since": "2026-12-11"},
+                    {"agent": self.SPECIALIST, "posts": -1, "since": "2026-12-11"},
+                    {"agent": self.SPECIALIST, "posts": 4, "since": "soon"}):
+            d = self.profiles({"benjis": {"writer_override": bad}})
+            r = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis"], CONTENT_PROFILES_DIR=d)
+            self.assertEqual(r.returncode, 2, bad)
+            self.assertIn("writer_override", r.stderr)
+
+    def test_benjis_profile_routes_the_next_four_posts(self):
+        import yaml
+        wo = yaml.safe_load((BRANDS / "benjis/profile.yml").read_text())["writer_override"]
+        self.assertEqual((wo["agent"], wo["posts"]), (self.SPECIALIST, 4))
+        self.assertTrue((REPO / "agents" / f"{wo['agent']}.md").is_file())
+
+
+class GreenBuildingWriterAgentTests(unittest.TestCase):
+    def front(self, name):
+        import yaml
+        text = (REPO / "agents" / name).read_text()
+        return yaml.safe_load(text.split("---\n", 2)[1]), text
+
+    def test_same_tools_model_and_effort_as_blog_writer(self):
+        new, _ = self.front("green-building-plants-writer.md")
+        old, _ = self.front("blog-writer.md")
+        self.assertEqual(new["name"], "green-building-plants-writer")
+        for k in ("tools", "model", "effort"):
+            self.assertEqual(new[k], old[k], k)
+
+    def test_reads_its_knowledge_base_and_keeps_the_writer_contract(self):
+        _, text = self.front("green-building-plants-writer.md")
+        for needle in ("content/knowledge/green-building-plants/", "skills/green-building-plants-writing/SKILL.md",
+                       "Missing knowledge:", "blog/<slug>", "agents/blog-publisher.md", TOP,
+                       '"$BASE/insights/queue/next?brand=<brand>")"', "insights/queue/written?brand=<brand>",
+                       "`Check:` / `Sentence:` / `Reason:`", "One round only", "never publish"):
+            self.assertIn(needle, text)
+        self.assertNotIn("\u2014", text)
 
 
 if __name__ == "__main__":

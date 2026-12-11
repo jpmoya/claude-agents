@@ -7,6 +7,7 @@ Usage:
   profile.py [<brand>]                 validated profile as JSON (paths with ~ expanded against $HOME, plus "derived")
   profile.py [<brand>] --shell         the values run-blog.sh / run-social.sh need, as KEY='value' lines (eval-safe)
   profile.py [<brand>] --render <file> render a prompt template: frontmatter stripped, every {{placeholder}} filled
+  profile.py [<brand>] --writer        the writer agent this brand's next post goes to, and the posts left on the override
   profile.py --list                    every profile directory name
   profile.py --list-enabled            enabled, valid profiles (an invalid one is reported, skipped, and exits 3)
   profile.py --default                 the brand used when none is given (content/brands/DEFAULT)
@@ -27,6 +28,8 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 CRON_UTC_HOURS = {13, 14}  # run-all.sh fires at 13:00 and 14:00 UTC
 SERVICES = {"facebook", "linkedin", "instagram"}
 STOCK_POLICIES = {"unsplash-fallback", "none"}
+DEFAULT_WRITER = "blog-writer"
+WRITTEN_RESULTS = {"pr_opened", "held"}  # a daily run-log line with a slug and one of these = a post was written
 PATH_KEYS = [("site", "clone"), ("state", "dir"), ("logs", "dir"), ("content_engine_dir",), ("buffer", "token_file")]
 
 
@@ -179,7 +182,53 @@ def validate(p, brand):
         for k in ("extra_banned_words", "allow_words"):
             if k in at and not (isinstance(at[k], list) and all(isinstance(w, str) and w.strip() for w in at[k])):
                 raise ProfileError(f"ai_tells.{k}: must be a list of non-empty strings")
+    if "writer_override" in p:  # optional: route the next N posts of this brand to another writer agent
+        wo = p["writer_override"]
+        if not isinstance(wo, dict):
+            raise ProfileError("writer_override: must be a mapping")
+        agent = _req(p, "writer_override.agent", str)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", agent):  # an agents/<agent>.md name; test_agents checks the file
+            raise ProfileError(f"writer_override.agent: {agent!r} is not an agent name")
+        if _req(p, "writer_override.posts", int) < 0:
+            raise ProfileError("writer_override.posts: must be >= 0")
+        since = str(_get(p, "writer_override.since"))  # YAML may parse an unquoted date
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
+            raise ProfileError("writer_override.since: must be a YYYY-MM-DD date")
+        wo["since"] = since
     return p
+
+
+def posts_written_since(p, since):
+    """This brand's posts written on or after `since` (cadence local date): daily run-log lines with a slug and a
+    result in WRITTEN_RESULTS. A missing run log counts 0. The run log is the engine's own per-brand record."""
+    f = p["derived"]["run_log_path"]
+    n = 0
+    try:
+        with open(f, errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return 0
+    for l in lines:
+        try:
+            d = json.loads(l)
+        except Exception:
+            continue
+        if not isinstance(d, dict) or d.get("brand", p["derived"]["default_brand"]) != p["brand"]:
+            continue
+        if (d.get("run") == "daily" and d.get("slug") and d.get("result") in WRITTEN_RESULTS
+                and str(d.get("date", "")) >= since):
+            n += 1
+    return n
+
+
+def writer(p):
+    """(agent, posts left on the override). The override counts down from the run log, so the profile never changes
+    at run time and the brand falls back to blog-writer by itself once `posts` posts were written since `since`."""
+    wo = p.get("writer_override")
+    if not wo:
+        return DEFAULT_WRITER, 0
+    left = max(0, wo["posts"] - posts_written_since(p, wo["since"]))
+    return (wo["agent"], left) if left > 0 else (DEFAULT_WRITER, 0)
 
 
 def expand(p):
@@ -269,6 +318,8 @@ def placeholders(p):
         "rules_file": tilde(str(profiles_dir() / p["brand"] / "rules.md")),
         "held_review_posts": p["held_review_posts"],
         "default_brand": d["default_brand"],
+        "writer_agent": writer(p)[0],
+        "default_writer": DEFAULT_WRITER,
     }
 
 
@@ -282,7 +333,7 @@ def shell(p):
         "P_WEEKDAY": str(p["cadence"]["weekday"]), "P_WEEKDAY_NAME": d["cadence_weekday_name"],
         "P_HOUR": d["cadence_hour"], "P_CUT": str(p["cadence"]["min_days_between_posts"]),
         "P_BLOG_URL": d["blog_url"], "P_HELD_REVIEW": str(p["held_review_posts"]),
-        "P_DEFAULT_BRAND": d["default_brand"],
+        "P_DEFAULT_BRAND": d["default_brand"], "P_WRITER": writer(p)[0],
     }
     return "".join(f"{k}={shlex.quote(v)}\n" for k, v in vals.items())
 
@@ -329,7 +380,8 @@ def main(argv):
         render_file = args[i + 1]
         del args[i:i + 2]
     as_shell = "--shell" in args
-    args = [a for a in args if a != "--shell"]
+    as_writer = "--writer" in args
+    args = [a for a in args if a not in ("--shell", "--writer")]
     if any(a.startswith("--") for a in args) or len(args) > 1:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
@@ -340,6 +392,9 @@ def main(argv):
             sys.stdout.write(render(p, Path(render_file).read_text()))
         elif as_shell:
             sys.stdout.write(shell(p))
+        elif as_writer:
+            agent, left = writer(p)
+            print(f"{agent} {left}")
         else:
             print(json.dumps(p, indent=2, ensure_ascii=False))
     except ProfileError as e:

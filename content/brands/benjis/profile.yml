@@ -83,4 +83,10 @@ service_links:
 fallback_link: /contact
 
 user_agent: benjis-content-engine
+# Writer for the next `posts` posts written on or after `since` (cadence local date); then blog-writer again, by itself.
+# Counted from this brand's run log (daily lines with a slug and result pr_opened or held), never edited at run time.
+writer_override:
+  agent: green-building-plants-writer
+  posts: 4
+  since: "2026-12-11"
 held_review_posts: 0
