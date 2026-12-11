@@ -204,7 +204,8 @@ def posts_written_since(p, since):
     f = p["derived"]["run_log_path"]
     n = 0
     try:
-        lines = open(f, errors="replace").read().splitlines()
+        with open(f, errors="replace") as fh:
+            lines = fh.read().splitlines()
     except OSError:
         return 0
     for l in lines:

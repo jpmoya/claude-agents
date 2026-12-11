@@ -253,6 +253,13 @@ class WriterOverrideTests(EngineCase):
                 + [{"date": "2026-12-15", "brand": "benjis", "run": "daily", "result": "pr_opened"}])
         self.assertEqual(self.writer(rows), [self.SPECIALIST, "4"])
         self.assertEqual(self.writer(rows + self.written(1, result="held")), [self.SPECIALIST, "3"])
+        on_start = self.written(1, date="2026-12-11") + self.written(1, date="2026-12-10")
+        self.assertEqual(self.writer(on_start), [self.SPECIALIST, "3"])  # since is inclusive
+
+    def test_zero_posts_means_blog_writer(self):
+        d = self.profiles({"benjis": {"writer_override": {"agent": self.SPECIALIST, "posts": 0, "since": "2026-12-11"}}})
+        r = self.run_cmd(["python3", "-I", ENGINE / "profile.py", "benjis", "--writer"], CONTENT_PROFILES_DIR=d)
+        self.assertEqual(r.stdout.split(), ["blog-writer", "0"])
 
     def test_a_profile_without_override_uses_blog_writer(self):
         self.assertEqual(self.writer([], brand="field-services"), ["blog-writer", "0"])
@@ -268,6 +275,7 @@ class WriterOverrideTests(EngineCase):
             self.assertIn(f"Run the {agent} agent (definition: {REPO}/agents/{agent}.md)", out)
             self.assertIn(f"run the same writer ({agent}) once in revision mode", out)
             self.assertIn(f'"writer":"{agent}"', out)
+            self.assertIn('"missing_knowledge"', out)
 
     def test_unknown_agent_or_bad_fields_are_rejected(self):
         for bad in ({"agent": "no-such-writer", "posts": 4, "since": "2026-12-11"},
