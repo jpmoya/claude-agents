@@ -334,5 +334,44 @@ class ConfigTests(unittest.TestCase):
             [s["key"] for s in cfg["sources"] if not s["scrape"]], ["ambius"])
 
 
+NOMAP = {
+    f"{SITE}/robots.txt": (200, "User-agent: *\nDisallow: /private/\n"),
+    f"{SITE}/wp-json/wp/v2/posts?per_page=100&_fields=link,modified": (200, json.dumps([
+        {"link": f"{SITE}/2026/12/wp-post/", "modified": "2026-12-03T10:00:00"},
+        {"link": "https://elsewhere.test/2026/12/other/", "modified": "2026-12-03T10:00:00"},
+    ])),
+    f"{SITE}/2026/12/wp-post/": (200, page("WordPress post", LONG)),
+}
+
+
+class DiscoveryFallbackTests(IntelCase):
+    def test_wp_rest_used_when_no_sitemap_and_keeps_modified_date(self):
+        f, web, _ = self.fetcher(NOMAP)
+        s = self.run_day(dt.date(2026, 12, 14), f)
+        rows = ii.read_jsonl(self.store / "items.jsonl")
+        self.assertEqual([r["url"] for r in rows], [f"{SITE}/2026/12/wp-post"])
+        self.assertEqual(rows[0]["published"], "2026-12-03")
+        self.assertFalse(any("elsewhere.test" in u for u in web.hits))
+        self.assertEqual(s["sources"][0]["status"], "ok")
+
+    def test_blog_index_used_when_sitemap_and_rest_are_empty(self):
+        pages = {
+            f"{SITE}/robots.txt": (200, "User-agent: *\n"),
+            f"{SITE}/blog": (200, '<a href="/blog/index-post">x</a><a href="https://other.test/blog/x">y</a>'),
+            f"{SITE}/blog/index-post": (200, page("Index post", LONG)),
+        }
+        f, web, _ = self.fetcher(pages)
+        self.run_day(dt.date(2026, 12, 14), f)
+        rows = ii.read_jsonl(self.store / "items.jsonl")
+        self.assertEqual([r["url"] for r in rows], [f"{SITE}/blog/index-post"])
+        self.assertFalse(any("other.test" in u for u in web.hits))
+
+    def test_no_discovery_path_reports_no_sitemap(self):
+        pages = {f"{SITE}/robots.txt": (200, "User-agent: *\n")}
+        f, _, _ = self.fetcher(pages)
+        s = self.run_day(dt.date(2026, 12, 14), f)
+        self.assertEqual(s["sources"][0]["status"], "no_sitemap")
+
+
 if __name__ == "__main__":
     unittest.main()
