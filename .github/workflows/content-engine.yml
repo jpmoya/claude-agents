@@ -10,6 +10,7 @@ on:
     paths:
       - 'content/**'
       - 'agents/blog-*.md'
+      - 'agents/green-building-plants-writer.md'
       - 'skills/blog-seo-aeo/**'
       - 'skills/ai-tells/**'
       - 'skills/orchestrate/push-insight-queue.sh'
