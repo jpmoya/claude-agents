@@ -187,6 +187,38 @@ def sitemap_entries(fetcher, base, robots_sitemaps, max_maps=15):
     return out
 
 
+def wp_rest_entries(fetcher, base, per_page=100):
+    """{url: modified date or None} from the WordPress REST posts endpoint (same site only). {} if not WordPress."""
+    st, body, _ = fetcher.get(f"{base}/wp-json/wp/v2/posts?per_page={per_page}&_fields=link,modified")
+    if st != 200 or not body:
+        return {}
+    try:
+        items = json.loads(body)
+    except ValueError:
+        return {}
+    if not isinstance(items, list):
+        return {}
+    out = {}
+    for x in items:
+        link = x.get("link") if isinstance(x, dict) else None
+        if link and same_site(link, base):
+            out[link] = (x.get("modified") or "")[:10] or None
+    return out
+
+
+def index_entries(fetcher, base, index_path="/blog"):
+    """{url: None} for same-site links on the blog index page. Used only when sitemaps and REST give nothing."""
+    st, body, _ = fetcher.get(f"{base}{index_path}")
+    if st != 200 or not body:
+        return {}
+    out = {}
+    for h in re.findall(rb'href="([^"#?]+)"', body):
+        u = urllib.parse.urljoin(base + "/", h.decode("utf-8", "replace"))
+        if u.startswith("http") and same_site(u, base):
+            out[u.rstrip("/")] = None
+    return out
+
+
 class _Page(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -269,12 +301,21 @@ def scrape_source(src, cfg, fetcher, seen, fetched_at, plant_re):
         return rep, rows
     robots_sitemaps = [l.split(":", 1)[1].strip() for l in body.decode("utf-8", "replace").splitlines()
                        if l.lower().startswith("sitemap:")]
-    entries = sitemap_entries(fetcher, base, robots_sitemaps)
-    posts = [(u, lm) for u, lm in entries.items() if same_site(u, base) and is_post(u)]
+    # Discovery order: sitemaps, then WordPress REST posts, then the blog index page links.
+    posts, via = [], None
+    for name, finder in (("sitemap", lambda: sitemap_entries(fetcher, base, robots_sitemaps)),
+                         ("wp-rest", lambda: wp_rest_entries(fetcher, base)),
+                         ("index", lambda: index_entries(fetcher, base))):
+        entries = finder()
+        posts = [(u, lm) for u, lm in entries.items() if same_site(u, base) and is_post(u)]
+        if posts:
+            via = name
+            break
     if not posts:
-        rep.update(status="no_sitemap", reason="no sitemap with post URLs", no_sitemap=True)
+        rep.update(status="no_sitemap", reason="no sitemap, WordPress REST or blog index with post URLs", no_sitemap=True)
         return rep, rows
     rep["discovered"] = len(posts)
+    rep["discovered_via"] = via
     for url, lastmod in sorted(posts, key=lambda x: x[1] or "", reverse=True):
         if len(rows) >= cfg["limits"]["max_new_per_source"]:
             break
